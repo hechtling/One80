@@ -1,0 +1,6 @@
+tools/bin/
+game/.godot/
+build/
+__pycache__/
+*.blend1
+.superpowers/
