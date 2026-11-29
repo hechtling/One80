@@ -33,10 +33,10 @@ def subdivide(obj, cuts: int) -> None:
     bm.free()
 
 
-def crumple(obj, strength: float, seed: int) -> None:
+def crumple(obj, strength: float, seed: int, cuts: int = 2) -> None:
     """Knicke und Dellen: verschiebt Vertices entlang ihrer Normalen per Noise."""
     if len(obj.data.vertices) < 200:
-        subdivide(obj, 3)
+        subdivide(obj, cuts)
     off = Vector((seed * 7.31, seed * 3.17, seed * 1.93))
     scale = 1.0 / max(max(obj.dimensions), 1e-4) * 4.0
     for v in obj.data.vertices:
@@ -50,3 +50,47 @@ def apply_modifiers(obj) -> None:
     bpy.context.view_layer.objects.active = obj
     for m in list(obj.modifiers):
         bpy.ops.object.modifier_apply(modifier=m.name)
+
+
+def planar_uv(obj, axis: str = "Z", name: str = "label", flip_u: bool = False) -> None:
+    """Planare UV-Projektion entlang axis ueber die Objekt-Bounding-Box (0..1) in eigene UV-Ebene."""
+    me = obj.data
+    uv = me.uv_layers.get(name) or me.uv_layers.new(name=name)
+    co = [v.co for v in me.vertices]
+    ax = {"X": (1, 2), "Y": (0, 2), "Z": (0, 1)}[axis]
+    lo = [min(c[i] for c in co) for i in ax]
+    hi = [max(c[i] for c in co) for i in ax]
+    for loop in me.loops:
+        c = me.vertices[loop.vertex_index].co
+        u = (c[ax[0]] - lo[0]) / max(hi[0] - lo[0], 1e-6)
+        v = (c[ax[1]] - lo[1]) / max(hi[1] - lo[1], 1e-6)
+        uv.data[loop.index].uv = (1 - u if flip_u else u, v)
+    obj["label_axis"] = axis
+
+
+def join(objs, name: str):
+    """Fuegt Mesh-Objekte zu einem zusammen (Materialien bleiben als Slots)."""
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    if len(objs) > 1:
+        bpy.ops.object.join()
+    o = bpy.context.view_layer.objects.active
+    o.name = name
+    return o
+
+
+def cylinder(radius: float, depth: float, verts: int = 24, bevel: float = 0.0, name: str = "cyl"):
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=verts, radius1=radius, radius2=radius, depth=depth)
+    if bevel > 0:
+        rim = [e for e in bm.edges if not e.is_manifold or abs(e.verts[0].co.z - e.verts[1].co.z) < 1e-6]
+        bmesh.ops.bevel(bm, geom=rim, offset=bevel, segments=2, affect="EDGES")
+    bm.to_mesh(me)
+    bm.free()
+    obj = _link(bpy.data.objects.new(name, me))
+    for p in me.polygons:
+        p.use_smooth = True
+    return obj

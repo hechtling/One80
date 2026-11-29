@@ -15,15 +15,20 @@ from mathutils import Vector
 
 
 def _ensure_uv(obj) -> None:
+    """Legt eine eigene UV-Ebene 'bake' (Smart-Projekt) an und macht sie aktiv."""
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
-    if not obj.data.uv_layers:
-        obj.data.uv_layers.new(name="UVMap")
+    if "bake" not in obj.data.uv_layers:
+        uv = obj.data.uv_layers.new(name="bake")
+        obj.data.uv_layers.active = uv
         bpy.ops.object.mode_set(mode="EDIT")
         bpy.ops.mesh.select_all(action="SELECT")
-        bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.02)
+        bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.01)
         bpy.ops.object.mode_set(mode="OBJECT")
+    uv = obj.data.uv_layers["bake"]
+    obj.data.uv_layers.active = uv
+    uv.active_render = True
 
 
 def _setup_cycles(samples: int = 32) -> None:
@@ -34,7 +39,7 @@ def _setup_cycles(samples: int = 32) -> None:
     sc.render.bake.margin = 4
 
 
-def bake_textures(obj, res: int, out_dir: str, prefix: str | None = None) -> dict[str, str]:
+def bake_textures(obj, res: int, out_dir: str, prefix: str | None = None, aux_res: int | None = None) -> dict[str, str]:
     """Brennt Basecolor/Roughness/Normal des aktuellen Materials in PNGs und ersetzt das Material
     durch ein Bildtextur-Material. Gibt {'basecolor','roughness','normal'} -> Pfad zurueck."""
     os.makedirs(out_dir, exist_ok=True)
@@ -44,7 +49,8 @@ def bake_textures(obj, res: int, out_dir: str, prefix: str | None = None) -> dic
     out = {}
     specs = [("basecolor", "DIFFUSE", "sRGB"), ("roughness", "ROUGHNESS", "Non-Color"), ("normal", "NORMAL", "Non-Color")]
     for key, btype, cs in specs:
-        img = bpy.data.images.new(f"{prefix}_{key}", res, res, alpha=False)
+        r = res if key == "basecolor" else (aux_res or res)
+        img = bpy.data.images.new(f"{prefix}_{key}", r, r, alpha=False)
         img.colorspace_settings.name = cs
         if key == "normal":
             img.generated_color = (0.5, 0.5, 1.0, 1.0)
@@ -67,6 +73,8 @@ def bake_textures(obj, res: int, out_dir: str, prefix: str | None = None) -> dic
         img.save()
         out[key] = path
     _replace_with_images(obj, prefix, out)
+    for uv in [u for u in obj.data.uv_layers if u.name != "bake"]:
+        obj.data.uv_layers.remove(uv)
     return out
 
 

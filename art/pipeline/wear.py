@@ -74,6 +74,7 @@ def material(name: str, base, *, edge_wear: float, grime: float, stains: float, 
         tex.image = base_image
         tex.location = (-1400, 300)
         uv = nt.nodes.new("ShaderNodeUVMap")
+        uv.uv_map = "label"
         nt.links.new(uv.outputs[0], tex.inputs[0])
         col = tex.outputs["Color"]
     else:
@@ -153,9 +154,10 @@ def material(name: str, base, *, edge_wear: float, grime: float, stains: float, 
 
 
 def apply(obj, base: str, *, edge_wear: float, grime: float, stains: float, fade: float,
-          rust: float = 0.0, seed: int, **kw) -> None:
+          rust: float = 0.0, seed: int, label: str | None = None, **kw) -> None:
     """Weist obj ein prozedurales Abnutzungs-Material zu (alle Faces)."""
+    img = bpy.data.images.load(label, check_existing=True) if label else None
     mat = material(f"{obj.name}_wear", base, edge_wear=edge_wear, grime=grime, stains=stains,
-                   fade=fade, rust=rust, seed=seed, **kw)
+                   fade=fade, rust=rust, seed=seed, base_image=img, **kw)
     obj.data.materials.clear()
     obj.data.materials.append(mat)
