@@ -16,13 +16,15 @@ func _ready() -> void:
 	_ground_collision()
 	_lights(env_nodes["lot"])
 	_environment()
+	_reflections()
 	ProbeBuilder.build(self, layout, env_nodes["stand"])
 	$HUD.setup(layout)
 
 func _style_puddles(lot: Node) -> void:
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.03, 0.03, 0.045)
-	m.roughness = 0.03
+	m.albedo_color = Color(0.06, 0.06, 0.08)
+	m.roughness = 0.02
+	m.metallic = 0.2
 	m.metallic_specular = 1.0
 	for mi in lot.find_children("puddle*", "MeshInstance3D", true, false):
 		mi.material_override = m
@@ -38,7 +40,7 @@ func _lights(lot: Node) -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-9, -120, 0)
 	sun.light_color = Color(1.0, 0.55, 0.35)
-	sun.light_energy = 0.35
+	sun.light_energy = 0.22
 	sun.shadow_enabled = true
 	add_child(sun)
 	var anchor: Node3D = lot.find_child("light_street", true, false)
@@ -93,6 +95,18 @@ func _lights(lot: Node) -> void:
 	cable.rotation_degrees = Vector3(0, 0, 12)
 	add_child(cable)
 
+func _reflections() -> void:
+	## Spiegelungen fuer Pfuetzen, Chrom und Glas: eine Sonde ueber dem Spielbereich.
+	var probe := ReflectionProbe.new()
+	probe.size = Vector3(13, 6, 9)
+	probe.position = Vector3(-1.5, 2.5, 0)
+	probe.origin_offset = Vector3(0, -1.6, 0)
+	probe.box_projection = true
+	probe.enable_shadows = true
+	probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	probe.intensity = 1.0
+	add_child(probe)
+
 func _environment() -> void:
 	var sky_mat := ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = Color(0.09, 0.08, 0.22)
@@ -106,7 +120,7 @@ func _environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.55
+	env.ambient_light_energy = 0.7
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.1
 	env.ssao_enabled = true
@@ -121,7 +135,7 @@ func _environment() -> void:
 	env.fog_light_color = Color(0.35, 0.28, 0.4)
 	env.fog_density = 0.012
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.12
+	env.adjustment_saturation = 1.0
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)

@@ -39,7 +39,7 @@ func setup(layout: Dictionary) -> void:
 	v.add_child(_label("FORTSCHRITT: %d / %d" % [task["done"], task["goal"]], 20, 600, Color(0.97, 0.83, 0.23)))
 	add_child(p)
 
-	var money := _label("GUTHABEN:\n%s $" % String.num(layout["money"], 2).replace(".", ","), 34)
+	var money := _label("GUTHABEN:\n%s $" % ("%.2f" % layout["money"]).replace(".", ","), 34)
 	money.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	money.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	money.position.y = 24

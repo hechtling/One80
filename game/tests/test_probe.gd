@@ -62,3 +62,24 @@ func test_player_spawn_view() -> void:
 	var to_trunk := (Vector3(-1.95, 0.6, 0) - cam.global_position).normalized()
 	check(rad_to_deg(fwd.angle_to(to_trunk)) < 15.0, "Blick nicht auf Kofferraum")
 	scene.queue_free()
+
+func test_labels_read_left_to_right_for_player() -> void:
+	## Spieler schaut nach +X; seine rechte Hand zeigt nach +Z. Die Leserichtung (lokal +X) muss dorthin zeigen.
+	if not ResourceLoader.exists(SCENE):
+		check(false, "probe.tscn fehlt")
+		return
+	var scene := await _spawn()
+	for s in scene.get_tree().get_nodes_in_group("goods_stack"):
+		var item: Node3D = s.get_child(0)
+		check(item.global_basis.x.normalized().dot(Vector3(0, 0, 1)) > 0.9, "Etikett verdreht: " + s.name)
+		break
+	scene.queue_free()
+
+func test_price_tags_are_readable_size() -> void:
+	if not ResourceLoader.exists(SCENE):
+		check(false, "probe.tscn fehlt")
+		return
+	var scene := await _spawn()
+	for s in scene.get_tree().get_nodes_in_group("goods_stack"):
+		check(s.get_node("PriceTag").scale.x >= 1.5, "Preisschild zu klein: " + s.name)
+	scene.queue_free()

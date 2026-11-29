@@ -26,6 +26,18 @@ def part(name, size, loc, base, bevel=0.03, rot=(0, 0, 0), seg=3, **kw):
     return o
 
 
+def _taper(o, z_from: float, factor_x: float, factor_y: float) -> None:
+    """Verjuengt das Objekt nach oben (Fahrgastzelle wie bei echten Limousinen)."""
+    zs = [v.co.z for v in o.data.vertices]
+    top = max(zs)
+    cx = sum(v.co.x for v in o.data.vertices) / len(o.data.vertices)
+    for v in o.data.vertices:
+        t = max(0.0, (v.co.z - z_from) / max(top - z_from, 1e-6))
+        v.co.x = cx + (v.co.x - cx) * (1 - (1 - factor_x) * t)
+        v.co.y = v.co.y * (1 - (1 - factor_y) * t)
+    o.data.update()
+
+
 def wheel(name, x, y, seed):
     tire = geo.cylinder(0.33, 0.24, verts=24, bevel=0.06, name=name)
     tire.rotation_euler = (math.pi / 2, 0, 0)
@@ -56,7 +68,7 @@ def build(variant: int, seed: int):
         part("tub_right", (1.3, 0.1, 0.5), (-1.95, -0.9, 0.7), "green", bevel=0.04, **green),
         part("tub_back", (0.12, 1.9, 0.5), (-2.54, 0, 0.7), "green", bevel=0.05, **green),
         part("tub_front", (0.1, 1.7, 0.5), (-1.35, 0, 0.7), "green", bevel=0.03, **green),
-        part("roof", (2.05, 1.72, 0.08), (-0.2, 0, 1.36), "green", bevel=0.035, **green),
+        part("roof", (1.78, 1.6, 0.08), (-0.2, 0, 1.36), "green", bevel=0.035, **green),
         part("pillar_fl", (0.1, 0.07, 0.42), (0.88, 0.82, 1.16), "green", bevel=0.02, rot=(0, -0.45, 0), **green),
         part("pillar_fr", (0.1, 0.07, 0.42), (0.88, -0.82, 1.16), "green", bevel=0.02, rot=(0, -0.45, 0), **green),
         part("pillar_rl", (0.14, 0.07, 0.42), (-1.25, 0.82, 1.16), "green", bevel=0.02, rot=(0, 0.35, 0), **green),
@@ -68,6 +80,7 @@ def build(variant: int, seed: int):
     geo.crumple(body[6], strength=0.03, seed=seed)  # Delle hinten
     glass = part("glass", (2.15, 1.62, 0.42), (-0.2, 0, 1.13), "ink", bevel=0.05, edge_wear=0.0, grime=0.7,
                  stains=0.5, fade=0.0, roughness=0.12)
+    _taper(glass, z_from=1.13, factor_x=0.8, factor_y=0.94)
     trim = [
         part("bumper_rear", (0.16, 1.98, 0.18), (-2.66, 0, 0.42), "chrome", bevel=0.05, metallic=1.0, roughness=0.35,
              rust=0.5, edge_wear=0.4, grime=0.6, fade=0.0, wear_color="rust"),

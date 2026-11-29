@@ -84,11 +84,11 @@ def build(variant: int, seed: int):
         for k, x in enumerate([-6.4, -4.2, -2.0, 0.2, 2.4]):
             if side == "n" and k == 4:
                 continue  # dort steht der Container
-            barriers.append(part(f"bar_{side}{k}", (2.05, 0.5, 0.8), (x, y, 0.4), "cream", bevel=0.08, fade=0.3, grime=0.8,
-                                 stains=0.5, edge_wear=0.8, edge_radius=0.06, rot=(0, 0, math.radians(random.Random(k).uniform(-4, 4)))))
+            barriers.append(part(f"bar_{side}{k}", (2.05, 0.5, 0.8), (x, y, 0.4), "cream", bevel=0.08, fade=0.3, grime=0.5,
+                                 stains=0.3, edge_wear=0.8, edge_radius=0.06, rot=(0, 0, math.radians(random.Random(k).uniform(-4, 4)))))
     for k, y in enumerate([-2.6, -0.4, 1.8, 3.0]):
         barriers.append(part(f"bar_w{k}", (0.5, 2.05, 0.8), (-7.2, y if k < 3 else 3.2, 0.4), "cream", bevel=0.08, fade=0.3,
-                             grime=0.8, stains=0.5, edge_wear=0.8, edge_radius=0.06))
+                             grime=0.5, stains=0.3, edge_wear=0.8, edge_radius=0.06))
     b = geo.join(barriers, "barriers")
     b["bake_res"] = 2048
     objs.append(b)

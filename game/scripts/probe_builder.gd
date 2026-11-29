@@ -2,7 +2,9 @@ extends RefCounted
 class_name ProbeBuilder
 ## Legt die Ware laut Layout auf die Ablage-Punkte (slot_*) und stellt an jeden Stapel ein Preisschild.
 
-const SLOT_SIZE := Vector2(0.36, 0.26)  # x (Tiefe), z (Breite) in Metern
+const TAG_SCALE := 1.8
+const GAP := 0.003
+const SLOT_SIZE := Vector2(0.38, 0.28)  # x (Tiefe), z (Breite) in Metern
 
 static func price_path(text: String) -> String:
 	var safe := ""
@@ -37,8 +39,8 @@ static func build(root: Node3D, layout: Dictionary, slots_parent: Node) -> void:
 		var size := _aabb(probe).size
 		probe.free()
 		# Liegend in Reihen: laengste Seite quer zum Spieler (entlang z)
-		var cols := maxi(1, int(SLOT_SIZE.y / (size.x + 0.01)))
-		var rows := maxi(1, int(SLOT_SIZE.x / (size.z + 0.01)))
+		var cols := maxi(1, int(SLOT_SIZE.y / (size.x + GAP)))
+		var rows := maxi(1, int(SLOT_SIZE.x / (size.z + GAP)))
 		for i in int(g["count"]):
 			var item: Node3D = scene.instantiate()
 			var layer := i / (cols * rows)
@@ -46,16 +48,15 @@ static func build(root: Node3D, layout: Dictionary, slots_parent: Node) -> void:
 			var r := k / cols
 			var c := k % cols
 			item.position = Vector3(
-				(r - (rows - 1) / 2.0) * (size.z + 0.008) + rng.randf_range(-0.006, 0.006),
+				(r - (rows - 1) / 2.0) * (size.z + GAP) + rng.randf_range(-0.004, 0.004),
 				layer * (size.y + 0.002),
-				(c - (cols - 1) / 2.0) * (size.x + 0.008) + rng.randf_range(-0.006, 0.006))
-			item.rotation.y = PI / 2 + rng.randf_range(-0.12, 0.12)
+				(c - (cols - 1) / 2.0) * (size.x + GAP) + rng.randf_range(-0.004, 0.004))
+			# Leserichtung (lokal +X) zeigt zur rechten Hand des Spielers (+Z)
+			item.rotation.y = -PI / 2 + rng.randf_range(-0.08, 0.08)
 			stack.add_child(item)
 		var tag: Node3D = load(price_path(g["price"])).instantiate()
 		tag.name = "PriceTag"
 		stack.add_child(tag)
-		var h := (int(g["count"]) - 1) / (cols * rows) * (size.y + 0.002) + size.y
-		tag.position = Vector3(-SLOT_SIZE.x / 2 - 0.03, 0.0, rng.randf_range(-0.06, 0.06))
-		if h > 0.06:
-			tag.position.y = 0.0
+		tag.scale = Vector3.ONE * TAG_SCALE
+		tag.position = Vector3(-SLOT_SIZE.x / 2 - 0.02, 0.0, rng.randf_range(-0.06, 0.06))
 		tag.rotation.y = -PI / 2 + rng.randf_range(-0.15, 0.15)

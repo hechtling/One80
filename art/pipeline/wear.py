@@ -47,7 +47,11 @@ def _ramp(nt, sock, lo, hi, loc):
     return r.outputs[0]
 
 
+_NOISE_SCALE = [1.0]
+
+
 def _noise(nt, scale, detail, seed, loc, coord=None):
+    scale = scale * _NOISE_SCALE[0]
     t = nt.nodes.new("ShaderNodeTexNoise")
     t.location = loc
     t.inputs["Scale"].default_value = scale
@@ -61,8 +65,9 @@ def _noise(nt, scale, detail, seed, loc, coord=None):
 
 def material(name: str, base, *, edge_wear: float, grime: float, stains: float, fade: float,
              rust: float = 0.0, seed: int = 0, roughness: float = 0.6, metallic: float = 0.0,
-             base_image=None, wear_color: str = "cream", edge_radius: float = 0.05):
+             base_image=None, wear_color: str = "cream", edge_radius: float = 0.05, noise_scale: float = 1.0):
     """Baut das prozedurale Material. base = Palettenname oder Bild-Socket-Lieferant (base_image)."""
+    _NOISE_SCALE[0] = noise_scale
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -157,6 +162,8 @@ def apply(obj, base: str, *, edge_wear: float, grime: float, stains: float, fade
           rust: float = 0.0, seed: int, label: str | None = None, **kw) -> None:
     """Weist obj ein prozedurales Abnutzungs-Material zu (alle Faces)."""
     img = bpy.data.images.load(label, check_existing=True) if label else None
+    size = max(obj.dimensions) if max(obj.dimensions) > 0 else 1.0
+    kw.setdefault("noise_scale", min(1.0, 0.4 / size))  # grosse Objekte: groebere Flecken statt "Granit"
     mat = material(f"{obj.name}_wear", base, edge_wear=edge_wear, grime=grime, stains=stains,
                    fade=fade, rust=rust, seed=seed, base_image=img, **kw)
     obj.data.materials.clear()

@@ -262,8 +262,8 @@ def _asphalt(_, rnd):
     img = Image.alpha_composite(img, dark)
     d = ImageDraw.Draw(img)
     for _ in range(9000):
-        x, y, r = rnd.uniform(0, s), rnd.uniform(0, s), rnd.uniform(.8, 2.6)
-        col = c("chrome", rnd.randint(40, 120)) if rnd.random() < .6 else c("ink", 160)
+        x, y, r = rnd.uniform(0, s), rnd.uniform(0, s), rnd.uniform(.6, 1.6)
+        col = c("chrome", rnd.randint(20, 60)) if rnd.random() < .6 else c("ink", 140)
         d.ellipse([x - r, y - r, x + r, y + r], fill=col)
     for _ in range(5):
         x, y = rnd.uniform(0, s), rnd.uniform(0, s)

@@ -1,37 +1,222 @@
 {
   "money": 12.5,
-  "task": {"title": "ARBEITSAUFTRAG", "text": "VERKAUFE 5 PÄCKCHEN PAPERS", "done": 0, "goal": 5},
+  "task": {
+    "title": "ARBEITSAUFTRAG",
+    "text": "VERKAUFE 5 PÄCKCHEN PAPERS",
+    "done": 0,
+    "goal": 5
+  },
   "goods": [
-    {"slot": "slot_table_00", "model": "longpapers_0", "count": 10, "price": "$1"},
-    {"slot": "slot_table_01", "model": "longpapers_1", "count": 10, "price": "$1"},
-    {"slot": "slot_table_02", "model": "lighter_0", "count": 8, "price": "$2"},
-    {"slot": "slot_table_03", "model": "lighter_1", "count": 8, "price": "$2"},
-    {"slot": "slot_table_04", "model": "longpapers_2", "count": 10, "price": "2 FOR $3"},
-    {"slot": "slot_table_05", "model": "filtertips_0", "count": 6, "price": "$0.50"},
-    {"slot": "slot_table_06", "model": "filtertips_1", "count": 6, "price": "$0.50"},
-    {"slot": "slot_table_07", "model": "grinder_0", "count": 3, "price": "$5"},
-    {"slot": "slot_table_08", "model": "lighter_2", "count": 8, "price": "$2"},
-    {"slot": "slot_table_09", "model": "grinder_1", "count": 3, "price": "$5"},
-    {"slot": "slot_table_10", "model": "filtertips_2", "count": 6, "price": "$0.50"},
-    {"slot": "slot_table_11", "model": "grinder_2", "count": 3, "price": "$5"},
-    {"slot": "slot_crate_00", "model": "longpapers_0", "count": 6, "price": "$1"},
-    {"slot": "slot_crate_01", "model": "lighter_2", "count": 4, "price": "$2"},
-    {"slot": "slot_crate_02", "model": "filtertips_0", "count": 4, "price": "$0.50"},
-    {"slot": "slot_crate_03", "model": "longpapers_2", "count": 6, "price": "2 FOR $3"},
-    {"slot": "slot_trunk_00", "model": "longpapers_1", "count": 16, "price": "$1"},
-    {"slot": "slot_trunk_01", "model": "longpapers_0", "count": 16, "price": "$1"},
-    {"slot": "slot_trunk_02", "model": "filtertips_1", "count": 10, "price": "$0.50"},
-    {"slot": "slot_trunk_03", "model": "lighter_0", "count": 12, "price": "$2"},
-    {"slot": "slot_trunk_04", "model": "grinder_2", "count": 4, "price": "$5"},
-    {"slot": "slot_trunk_05", "model": "longpapers_2", "count": 16, "price": "2 FOR $3"},
-    {"slot": "slot_trunk_06", "model": "filtertips_2", "count": 10, "price": "$0.50"},
-    {"slot": "slot_trunk_07", "model": "lighter_1", "count": 12, "price": "$2"}
+    {
+      "slot": "slot_table_00",
+      "model": "longpapers_0",
+      "count": 24,
+      "price": "$1"
+    },
+    {
+      "slot": "slot_table_01",
+      "model": "longpapers_1",
+      "count": 24,
+      "price": "$1"
+    },
+    {
+      "slot": "slot_table_02",
+      "model": "lighter_0",
+      "count": 18,
+      "price": "$2"
+    },
+    {
+      "slot": "slot_table_03",
+      "model": "lighter_1",
+      "count": 18,
+      "price": "$2"
+    },
+    {
+      "slot": "slot_table_04",
+      "model": "longpapers_2",
+      "count": 24,
+      "price": "2 FOR $3"
+    },
+    {
+      "slot": "slot_table_05",
+      "model": "filtertips_0",
+      "count": 12,
+      "price": "$0.50"
+    },
+    {
+      "slot": "slot_table_06",
+      "model": "filtertips_1",
+      "count": 12,
+      "price": "$0.50"
+    },
+    {
+      "slot": "slot_table_07",
+      "model": "grinder_0",
+      "count": 6,
+      "price": "$5"
+    },
+    {
+      "slot": "slot_table_08",
+      "model": "lighter_2",
+      "count": 18,
+      "price": "$2"
+    },
+    {
+      "slot": "slot_table_09",
+      "model": "grinder_1",
+      "count": 6,
+      "price": "$5"
+    },
+    {
+      "slot": "slot_table_10",
+      "model": "filtertips_2",
+      "count": 12,
+      "price": "$0.50"
+    },
+    {
+      "slot": "slot_table_11",
+      "model": "grinder_2",
+      "count": 6,
+      "price": "$5"
+    },
+    {
+      "slot": "slot_crate_00",
+      "model": "longpapers_0",
+      "count": 24,
+      "price": "$1"
+    },
+    {
+      "slot": "slot_crate_01",
+      "model": "lighter_2",
+      "count": 18,
+      "price": "$2"
+    },
+    {
+      "slot": "slot_crate_02",
+      "model": "filtertips_0",
+      "count": 12,
+      "price": "$0.50"
+    },
+    {
+      "slot": "slot_crate_03",
+      "model": "longpapers_2",
+      "count": 24,
+      "price": "2 FOR $3"
+    },
+    {
+      "slot": "slot_trunk_00",
+      "model": "longpapers_1",
+      "count": 48,
+      "price": "$1"
+    },
+    {
+      "slot": "slot_trunk_01",
+      "model": "longpapers_0",
+      "count": 48,
+      "price": "$1"
+    },
+    {
+      "slot": "slot_trunk_02",
+      "model": "filtertips_1",
+      "count": 24,
+      "price": "$0.50"
+    },
+    {
+      "slot": "slot_trunk_03",
+      "model": "lighter_0",
+      "count": 36,
+      "price": "$2"
+    },
+    {
+      "slot": "slot_trunk_04",
+      "model": "grinder_2",
+      "count": 12,
+      "price": "$5"
+    },
+    {
+      "slot": "slot_trunk_05",
+      "model": "longpapers_2",
+      "count": 48,
+      "price": "2 FOR $3"
+    },
+    {
+      "slot": "slot_trunk_06",
+      "model": "filtertips_2",
+      "count": 24,
+      "price": "$0.50"
+    },
+    {
+      "slot": "slot_trunk_07",
+      "model": "lighter_1",
+      "count": 36,
+      "price": "$2"
+    }
   ],
   "shots": [
-    {"name": "start", "pos": [-5.2, 1.65, 0.0], "look_at": [-2.2, 0.7, 0.0]},
-    {"name": "nah_ware", "pos": [-4.05, 1.12, 0.55], "look_at": [-3.62, 0.77, 0.45]},
-    {"name": "kofferraum", "pos": [-3.0, 1.75, 0.5], "look_at": [-1.95, 0.5, 0.0]},
-    {"name": "pfuetze", "pos": [-5.9, 0.3, 1.6], "look_at": [-2.0, 1.0, -0.2]},
-    {"name": "totale", "pos": [-6.6, 2.4, -3.0], "look_at": [-1.5, 0.8, 0.5]}
+    {
+      "name": "start",
+      "pos": [
+        -5.2,
+        1.65,
+        0.0
+      ],
+      "look_at": [
+        -2.2,
+        0.7,
+        0.0
+      ]
+    },
+    {
+      "name": "nah_ware",
+      "pos": [
+        -4.05,
+        1.12,
+        0.55
+      ],
+      "look_at": [
+        -3.62,
+        0.77,
+        0.45
+      ]
+    },
+    {
+      "name": "kofferraum",
+      "pos": [
+        -3.0,
+        1.75,
+        0.5
+      ],
+      "look_at": [
+        -1.95,
+        0.5,
+        0.0
+      ]
+    },
+    {
+      "name": "pfuetze",
+      "pos": [
+        -5.9,
+        0.3,
+        1.6
+      ],
+      "look_at": [
+        -2.0,
+        1.0,
+        -0.2
+      ]
+    },
+    {
+      "name": "totale",
+      "pos": [
+        -6.6,
+        2.4,
+        -3.0
+      ],
+      "look_at": [
+        -1.5,
+        0.8,
+        0.5
+      ]
+    }
   ]
 }
