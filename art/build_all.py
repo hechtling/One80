@@ -39,10 +39,21 @@ def _texel(obj, res: int) -> float:
     return res * math.sqrt(uv_area / w_area) * 0.1
 
 
-def bake_model(obj, name: str, out_dir: str) -> dict:
-    res, aux = RES["price"] if name.startswith("price") else RES["default"]
+def _res(name: str) -> tuple[int, int]:
+    return RES["price"] if name.startswith("price") else RES["default"]
+
+
+def texel_density(obj, name: str) -> float:
+    """Pixel pro 10 cm auf der Etikett-Seite bei der echten Back-Aufloesung (ohne zu backen)."""
+    bake.ensure_uv(obj)
+    return _texel(obj, _res(name)[0])
+
+
+def bake_model(obj, name: str, out_dir: str, scale: float = 1.0) -> dict:
+    """scale < 1 backt kleiner (nur fuer Tests)."""
+    res, aux = (max(32, int(r * scale)) for r in _res(name))
     maps = bake.bake_textures(obj, res=res, out_dir=out_dir, prefix=name, aux_res=aux)
-    maps["px_per_10cm"] = _texel(obj, res)
+    maps["px_per_10cm"] = _texel(obj, _res(name)[0])
     return maps
 
 

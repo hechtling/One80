@@ -31,10 +31,9 @@ def test_goods_triangle_budget(name):
 @pytest.mark.parametrize("name", SIZES)
 def test_texel_density_close_up(name, tmp_path):
     """>= 512 px pro 10 cm auf der Etikett-Seite (bei 40 cm Abstand ~3x Bildschirmpixel)."""
-    from build_all import bake_model
-    obj = _build(name)
-    maps = bake_model(obj, name, str(tmp_path))
-    assert maps["px_per_10cm"] >= 512, maps["px_per_10cm"]
+    from build_all import texel_density
+    px = texel_density(_build(name), name)
+    assert px >= 512, px
 
 
 @pytest.mark.parametrize("name", SIZES)
@@ -42,7 +41,7 @@ def test_variants_differ(name, tmp_path):
     from build_all import bake_model
     hashes = set()
     for v in range(3):
-        maps = bake_model(_build(name, v), f"{name}_{v}", str(tmp_path))
+        maps = bake_model(_build(name, v), f"{name}_{v}", str(tmp_path), scale=0.125)
         hashes.add(hashlib.md5(open(maps["basecolor"], "rb").read()).hexdigest())
     assert len(hashes) == 3
 
@@ -52,7 +51,7 @@ def test_price_tag_is_yellow(tmp_path):
     from pipeline.palette import COLORS
     fresh()
     from models.price_tag import build_price
-    maps = bake_model(build_price("$1", seed=1), "price_test", str(tmp_path))
+    maps = bake_model(build_price("$1", seed=1), "price_test", str(tmp_path), scale=0.25)
     assert delta_e(median_rgb(maps["basecolor"]), COLORS["tag_yellow"]) < 15
 
 

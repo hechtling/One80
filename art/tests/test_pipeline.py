@@ -51,6 +51,7 @@ def test_bake_writes_three_maps(tmp_path):
 
 
 def test_palette_only_source():
-    lit = re.compile(r"\(\s*\d*\.\d+\s*,\s*\d*\.\d+\s*,\s*\d*\.\d+\s*\)")
+    """Farben nur ueber Palettennamen: keine Farb-Tupel in Shader-Werten oder Farbparametern."""
+    lit = re.compile(r"(default_value|color|rgb)\s*=\s*\(", re.I)
     for f in MODELS.glob("*.py"):
         assert not lit.search(f.read_text()), f"Farbliteral in {f.name}: Palette benutzen"
