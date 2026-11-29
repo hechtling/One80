@@ -50,12 +50,14 @@ jobs:
           name: kofferraum-probe-windows
           path: kofferraum-probe-windows.zip
 
-      - name: Release (nur bei Tag probe-*)
-        if: startsWith(github.ref, 'refs/tags/probe-')
+      - name: Release mit festem Link (probe-latest, wird bei jedem Push aktualisiert)
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: probe-latest
+          target_commitish: ${{ github.sha }}
+          prerelease: true
           files: kofferraum-probe-windows.zip
-          name: Kofferraum-Probe ${{ github.ref_name }}
+          name: Kofferraum-Probe (neuester Stand)
           body: |
             Grafik-Probe zum Anspielen am PC.
             ZIP entpacken, Kofferraum-Probe.exe starten.
