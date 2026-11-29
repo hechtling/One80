@@ -1,0 +1,62 @@
+name: Grafik-Probe Windows-Build
+
+on:
+  push:
+    branches: ["claude/superpowers-headshop-tycoon-1ywq1x"]
+    paths: ["game/**", ".github/workflows/probe-windows.yml"]
+    tags: ["probe-*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.5.1"
+
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Godot und Export-Vorlagen laden
+        run: |
+          curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip && mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" godot
+          TPL="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$TPL"
+          curl -sSL -o tpl.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q tpl.tpz && mv templates/* "$TPL/"
+
+      - name: Import (sonst fehlen im Build die Texturen)
+        run: ./godot --headless --path game --import || true
+
+      - name: Tests
+        run: |
+          ./godot --headless --path game --fixed-fps 60 -s res://tests/run_tests.gd | tee test.log
+          grep -q "RESULT .* 0 failed" test.log
+
+      - name: Export Windows
+        run: |
+          mkdir -p build/windows
+          ./godot --headless --path game --export-release "Windows Desktop"
+          test -s build/windows/Kofferraum-Probe.exe
+
+      - name: ZIP
+        run: cd build/windows && zip -q ../../kofferraum-probe-windows.zip *
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kofferraum-probe-windows
+          path: kofferraum-probe-windows.zip
+
+      - name: Release (nur bei Tag probe-*)
+        if: startsWith(github.ref, 'refs/tags/probe-')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: kofferraum-probe-windows.zip
+          name: Kofferraum-Probe ${{ github.ref_name }}
+          body: |
+            Grafik-Probe zum Anspielen am PC.
+            ZIP entpacken, Kofferraum-Probe.exe starten.
+            WASD laufen, Maus schauen, F3 = FPS, Esc = Maus frei / nochmal Esc = beenden.
