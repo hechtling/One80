@@ -161,3 +161,21 @@ def apply(obj, base: str, *, edge_wear: float, grime: float, stains: float, fade
                    fade=fade, rust=rust, seed=seed, base_image=img, **kw)
     obj.data.materials.clear()
     obj.data.materials.append(mat)
+
+
+def tiled(obj, png: str, repeat: tuple[float, float], roughness: float = 0.8, name: str | None = None) -> None:
+    """Kachelnde Bildtextur ohne Backen (fuer grosse Flaechen): skaliert die 'label'-UVs um repeat."""
+    uv = obj.data.uv_layers["label"]
+    for d in uv.data:
+        d.uv = (d.uv.x * repeat[0], d.uv.y * repeat[1])
+    mat = bpy.data.materials.new(name or f"{obj.name}_tiled")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = bpy.data.images.load(png, check_existing=True)
+    tex.extension = "REPEAT"
+    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = roughness
+    obj.data.materials.clear()
+    obj.data.materials.append(mat)

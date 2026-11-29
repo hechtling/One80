@@ -94,3 +94,24 @@ def cylinder(radius: float, depth: float, verts: int = 24, bevel: float = 0.0, n
     for p in me.polygons:
         p.use_smooth = True
     return obj
+
+
+def dog_ear(obj, corner: tuple[int, int], size: float, angle: float) -> None:
+    """Knickt eine Ecke hoch (Eselsohr). corner = (+-1, +-1) in X/Y, size = Kantenlaenge des Knicks in Metern."""
+    from mathutils import Matrix, Vector
+    me = obj.data
+    xs = [v.co.x for v in me.vertices]
+    ys = [v.co.y for v in me.vertices]
+    cx = max(xs) if corner[0] > 0 else min(xs)
+    cy = max(ys) if corner[1] > 0 else min(ys)
+    # Knicklinie: Diagonale im Abstand size von der Ecke
+    axis = Vector((-corner[1], corner[0], 0)).normalized()
+    inward = Vector((-corner[0], -corner[1], 0)).normalized()
+    pivot = Vector((cx, cy, 0)) + inward * size * 0.7071
+    rot = Matrix.Rotation(angle, 4, axis)
+    for v in me.vertices:
+        d = (Vector((v.co.x, v.co.y, 0)) - pivot).dot(-inward)
+        if d > 0:
+            local = v.co - Vector((pivot.x, pivot.y, v.co.z * 0))
+            v.co = (rot @ local) + Vector((pivot.x, pivot.y, 0))
+    me.update()

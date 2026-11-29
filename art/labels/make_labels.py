@@ -50,7 +50,7 @@ def wear(img: Image.Image, amount: float, seed: int) -> Image.Image:
     if amount <= 0:
         return img
     # Verblassen (Sonne): entsaettigen + aufhellen
-    img = ImageEnhance.Color(img).enhance(1 - 0.45 * amount)
+    img = ImageEnhance.Color(img).enhance(1 - 0.25 * amount)
     img = Image.blend(img, Image.new("RGBA", img.size, c("cream")), 0.12 * amount)
     over = Image.new("RGBA", img.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(over)
@@ -72,7 +72,7 @@ def wear(img: Image.Image, amount: float, seed: int) -> Image.Image:
             a, dist = rnd.uniform(0, 6.28), rnd.uniform(0, r)
             rr = r * rnd.uniform(.3, .7)
             x, y = cx + dist * math.cos(a), cy + dist * math.sin(a)
-            sd.ellipse([x - rr, y - rr, x + rr, y + rr], fill=int(80 * amount))
+            sd.ellipse([x - rr, y - rr, x + rr, y + rr], fill=int(130 * amount))
     over = over.filter(ImageFilter.GaussianBlur(1.2))
     img = Image.alpha_composite(img, over)
     stain = stain.filter(ImageFilter.GaussianBlur(min(w, h) * .015))
@@ -219,13 +219,125 @@ def _price(price, rnd):
     return img
 
 
+def _plaid(_, rnd):
+    """Karierte Picknickdecke rot/creme."""
+    s = 1024
+    img = Image.new("RGBA", (s, s), c("cream"))
+    d = ImageDraw.Draw(img)
+    step = s // 8
+    for i in range(0, s, step):
+        d.rectangle([i, 0, i + step // 2, s], fill=c("red", 150))
+        d.rectangle([0, i, s, i + step // 2], fill=c("red", 150))
+        d.line([(i + step * .75, 0), (i + step * .75, s)], fill=c("green_dark", 120), width=6)
+        d.line([(0, i + step * .75), (s, i + step * .75)], fill=c("green_dark", 120), width=6)
+    return img
+
+
+def _cardboard(msg, rnd):
+    """Pappschild, mit Edding beschriftet. msg: Zeilen mit | getrennt."""
+    w, h = 900, 600
+    img = Image.new("RGBA", (w, h), c("wood"))
+    d = ImageDraw.Draw(img)
+    for y in range(0, h, 9):
+        d.line([(0, y), (w, y)], fill=c("orange_yellow", 25), width=3)
+    lines = msg.split("|")
+    y = h * .22
+    for i, line in enumerate(lines):
+        size = int(h * (.34 if i == 0 else .1))
+        f = fit_font(line, int(w * .86), size, "SemiBold")
+        col = c("red") if i == 0 else c("ink")
+        for dx, dy in ((0, 0), (2, 1)):
+            d.text((w / 2 + dx + rnd.uniform(-6, 6), y + dy), line, font=f, fill=col, anchor="mm")
+        y += size * 1.05 + 10
+    return img
+
+
+def _asphalt(_, rnd):
+    """Kachelbare Asphalt-Textur (2 x 2 m): Korn, helle Splitt-Punkte, dunkle Flicken, feine Risse."""
+    s = 1024
+    img = Image.new("RGBA", (s, s), c("asphalt"))
+    blot = Image.effect_noise((s // 16, s // 16), 40).resize((s, s), Image.BICUBIC)
+    dark = Image.new("RGBA", (s, s), c("ink"))
+    dark.putalpha(blot.point(lambda v: max(0, v - 110)))
+    img = Image.alpha_composite(img, dark)
+    d = ImageDraw.Draw(img)
+    for _ in range(9000):
+        x, y, r = rnd.uniform(0, s), rnd.uniform(0, s), rnd.uniform(.8, 2.6)
+        col = c("chrome", rnd.randint(40, 120)) if rnd.random() < .6 else c("ink", 160)
+        d.ellipse([x - r, y - r, x + r, y + r], fill=col)
+    for _ in range(5):
+        x, y = rnd.uniform(0, s), rnd.uniform(0, s)
+        a = rnd.uniform(0, 6.28)
+        pts = [(x, y)]
+        for _ in range(14):
+            a += rnd.uniform(-.7, .7)
+            x, y = x + 18 * math.cos(a), y + 18 * math.sin(a)
+            pts.append((x % s, y % s) if 0 <= x < s and 0 <= y < s else (x, y))
+        d.line(pts, fill=c("ink", 200), width=3)
+    grain = Image.effect_noise((s, s), 30).convert("RGBA")
+    grain.putalpha(28)
+    return Image.alpha_composite(img, grain)
+
+
+def _brick(_, rnd):
+    """Kachelbare Backsteinwand (2 x 1 m): Steine 25 x 6.5 cm, Fugen, Farbstreuung."""
+    w, h = 1024, 512
+    img = Image.new("RGBA", (w, h), c("cream"))
+    img = Image.blend(img, Image.new("RGBA", (w, h), c("asphalt")), 0.45)
+    d = ImageDraw.Draw(img)
+    bw, bh, gap = w / 8, h / 15.4, 5
+    for row in range(16):
+        off = (bw / 2) if row % 2 else 0
+        for col in range(-1, 9):
+            x0, y0 = col * bw + off + gap / 2, row * bh + gap / 2
+            base = COLORS["brick"]
+            k = rnd.uniform(.72, 1.12)
+            tint = tuple(min(255, int(v * 255 * k)) for v in base)
+            if rnd.random() < .08:
+                tint = tuple(int(v * 255 * .55) for v in COLORS["grime"])
+            d.rounded_rectangle([x0, y0, x0 + bw - gap, y0 + bh - gap], radius=4, fill=tint + (255,))
+    grain = Image.effect_noise((w, h), 40).convert("RGBA")
+    grain.putalpha(30)
+    return Image.alpha_composite(img, grain)
+
+
+def _hazard(_, rnd):
+    s = 512
+    img = Image.new("RGBA", (s, s), c("tag_yellow"))
+    d = ImageDraw.Draw(img)
+    _stripes(d, s, s, c("ink"), n=4, slope=1.0)
+    return img
+
+
+def _wallsign(msg, rnd):
+    """Blechschild an der Wand: creme, roter Rand, rote Ueberschrift."""
+    w, h = 1024, 448
+    img = Image.new("RGBA", (w, h), c("cream"))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([10, 10, w - 10, h - 10], radius=30, outline=c("red"), width=22)
+    lines = msg.split("|")
+    text(d, (w / 2, h * .36), lines[0], fit_font(lines[0], int(w * .82), int(h * .34)), c("red"))
+    y = h * .62
+    for line in lines[1:]:
+        text(d, (w / 2, y), line, fit_font(line, int(w * .8), int(h * .13), "SemiBold"), c("ink"))
+        y += h * .16
+    for x, y in ((40, 40), (w - 40, 40), (40, h - 40), (w - 40, h - 40)):
+        d.ellipse([x - 9, y - 9, x + 9, y + 9], fill=c("chrome"))
+    return img
+
+
 def render(kind: str, brand: str, out: str, *, wear: float, seed: int = 0) -> str:
     """kind in papers/tips/lighter/grinder/price. Bei price ist brand der Preistext."""
     rnd = random.Random(hash((kind, brand, seed)) & 0xFFFF)
     if kind == "price":
         img = _price(brand, rnd)
     else:
-        img = {"papers": _papers, "tips": _tips, "lighter": _lighter, "grinder": _grinder}[kind](brand, BRANDS[kind][brand], rnd)
+        makers = {"plaid": _plaid, "cardboard": _cardboard, "asphalt": _asphalt, "brick": _brick,
+                  "hazard": _hazard, "wallsign": _wallsign}
+        if kind in makers:
+            img = makers[kind](brand, rnd)
+        else:
+            img = {"papers": _papers, "tips": _tips, "lighter": _lighter, "grinder": _grinder}[kind](brand, BRANDS[kind][brand], rnd)
     img = globals()["wear"](img, wear, seed + len(brand))
     pathlib.Path(out).parent.mkdir(parents=True, exist_ok=True)
     img.convert("RGB").save(out)

@@ -3,7 +3,7 @@ import bpy, pytest
 from helpers import fresh, triangles, median_rgb, delta_e
 
 SIZES = {  # Meter, sortiert (gross -> klein), Toleranz 20 %
-    "longpapers": (0.11, 0.045, 0.008),
+    "longpapers": (0.11, 0.045, 0.012),  # inkl. Eselsohr
     "filtertips": (0.06, 0.035, 0.015),
     "lighter": (0.08, 0.025, 0.012),
     "grinder": (0.05, 0.05, 0.04),

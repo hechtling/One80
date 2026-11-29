@@ -49,12 +49,43 @@ def texel_density(obj, name: str) -> float:
     return _texel(obj, _res(name)[0])
 
 
-def bake_model(obj, name: str, out_dir: str, scale: float = 1.0) -> dict:
+def bake_model(obj, name: str, out_dir: str, scale: float = 1.0, res: tuple[int, int] | None = None) -> dict:
     """scale < 1 backt kleiner (nur fuer Tests)."""
-    res, aux = (max(32, int(r * scale)) for r in _res(name))
+    res, aux = (max(32, int(r * scale)) for r in (res or _res(name)))
     maps = bake.bake_textures(obj, res=res, out_dir=out_dir, prefix=name, aux_res=aux)
-    maps["px_per_10cm"] = _texel(obj, _res(name)[0])
+    maps["px_per_10cm"] = _texel(obj, res)
     return maps
+
+
+GROUPS = ["car", "stand", "lot"]
+
+
+def build_group(name: str, seed: int = 7) -> str:
+    """Baut eine Baugruppe (car/stand/lot), backt jedes Mesh mit seiner bake_res, exportiert eine .glb."""
+    fresh()
+    mod = importlib.import_module(f"models.{name}")
+    built = mod.build(0, seed)
+    if isinstance(built, list):
+        root = bpy.data.objects.new(name, None)
+        bpy.context.collection.objects.link(root)
+        for o in built:
+            o.parent = root
+    else:
+        root = built
+    tmp = tempfile.mkdtemp()
+    for o in list(root.children_recursive):
+        if o.type == "MESH" and "bake_res" in o:
+            r = int(o["bake_res"])
+            bake_model(o, f"{name}_{o.name}", tmp, res=(r, max(256, r // 2)))
+            print("baked", o.name, flush=True)
+    export(root, ROOT / "game/assets/env" / f"{name}.glb")
+    pv = ART / "previews" / f"{name}.png"
+    hidden = [o for o in root.children_recursive if o.name.endswith("-colonly")]
+    for o in hidden:
+        o.hide_render = True
+    bake.preview(root, str(pv), res=1024)
+    print("built", name, flush=True)
+    return str(pv)
 
 
 def fresh():
@@ -124,13 +155,11 @@ def main():
         pv = build_goods()
         build_prices(layout_prices())
         contact_sheet(pv, ART / "previews" / "goods_sheet.png", cols=3)
+    if a.only in ("all",) or a.only in GROUPS:
+        for g in (GROUPS if a.only == "all" else [a.only]):
+            build_group(g)
     elif a.only in GOODS:
         build_goods([a.only])
-    else:
-        mod = importlib.import_module(f"models.{a.only}")
-        fresh()
-        obj = mod.build(0, 7)
-        mod.finish(obj, ROOT, bake_model, export, ART / "previews")
 
 
 if __name__ == "__main__":
