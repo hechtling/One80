@@ -1,6 +1,6 @@
 # Headshop-Tycoon – Spielkonzept (Arbeitstitel)
 
-**Stand:** 29.11.2026 · **Status:** Zur Freigabe vorgelegt (Referenzbilder eingearbeitet)
+**Stand:** 29.11.2026 · **Status:** Freigegeben am 29.11.2026
 **Entstanden:** Zwei Brainstorming-Sitzungen (Superpowers `brainstorming`), zweite Sitzung: Technik & Workflow, Fahrplan, offene Punkte
 
 Legende: **[Entschieden]** = vom Projektinhaber festgelegt · **[Vorschlag]** = Vorschlag von Claude, noch zu bestätigen · **[Offen]** = noch zu klären
