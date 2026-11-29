@@ -1,6 +1,6 @@
 # Headshop-Tycoon – Spielkonzept (Arbeitstitel)
 
-**Stand:** 29.11.2026 · **Status:** Zur Freigabe vorgelegt
+**Stand:** 29.11.2026 · **Status:** Zur Freigabe vorgelegt (Referenzbilder eingearbeitet)
 **Entstanden:** Zwei Brainstorming-Sitzungen (Superpowers `brainstorming`), zweite Sitzung: Technik & Workflow, Fahrplan, offene Punkte
 
 Legende: **[Entschieden]** = vom Projektinhaber festgelegt · **[Vorschlag]** = Vorschlag von Claude, noch zu bestätigen · **[Offen]** = noch zu klären
@@ -137,7 +137,14 @@ Der Laden ist der Motor, das Geld wird gleichzeitig für Fortschritt gebraucht: 
 
 ### 6.2 Grafik-Ziel [Entschieden]
 
-Referenz: Stylized-Look wie in aktuellen Indie-Koop-Spielen (Beispiel-Screenshot aus einem YouTube-Video, nicht im Repo). Was den Look ausmacht:
+Referenz: zwei Screenshots, vom Projektinhaber am 29.11.2026 geschickt („so in der Richtung“). Sie liegen bewusst **nicht im Repo** (fremde Spielgrafik, eines mit Streamer-Einblendung); hier steht, was wir daraus nehmen.
+
+- **Bild 1 – Stylized-Indie-Spiel, Ego-Perspektive (Vorbild für den Look):** klobige, stark gefaste Formen mit dicken Rahmen; warme Deckenlichter, dunkler Vordergrund, heller Raum dahinter; begrenzte Palette (Grün, Creme, Gelb-Orange, rote Akzente); Warnstreifen, Namensschilder, ein trockener Spruch an der Wand; Benutzeroberfläche in fetten, schmalen Großbuchstaben mit weiß umrandeten, eckig abgeschnittenen Kästen.
+- **Bild 2 – Laden-Simulator (Vorbild für die Warenpräsentation, nicht für den Look):** die Ware in **Masse** und in Reihen, kräftig bunte Verpackungen, **gelbe Preisschilder an allem**, man erkennt sofort einen Laden; schlichte Anzeige oben mit Tag, Uhrzeit, Geld und Ladenstufe. Sein eher realistischer Stil ist **nicht** das Ziel.
+
+**[Vorschlag]** Look von Bild 1, Warenpräsentation und Lesbarkeit von Bild 2. Für den Kofferraum-Stand heißt das: viel Billigware dicht ausgebreitet, jede mit Preisschild, aber in der klobigen, warmen Bild-1-Optik.
+
+Was den Look ausmacht:
 
 1. **Licht:** warm, weiches Umgebungslicht, Schatten in Ecken, leichtes Bloom
 2. **Fasen und Rundungen** an allen Kanten, überzeichnete, klobig-charmante Proportionen
@@ -228,6 +235,7 @@ Leitlinie des Projektinhabers: **Keine große Planung mit Steam, Release oder Te
 B und C (und die Ausweichwege aus 6.3) bleiben Rückfallebenen, falls A scheitert.
 
 **Vorschläge von Claude:**
+- **Messlatte:** Screenshot der Probe neben Referenzbild 1 legen; die Ware muss so dicht und lesbar wirken wie in Referenzbild 2.
 - **Die Ware ist der Star:** geknickte Packungen, Flecken, verblasste Billig-Logos, handgeschriebene Preisschilder müssen **aus der Nähe** überzeugen. Karre, Parkplatz und Licht liefern die Stimmung.
 - **Abendstimmung** auf dem Ghetto-Parkplatz mit **Pfützen**, in denen sich Karre und Licht spiegeln (passt zu 5.6).
 - **Kein Kunde** in dieser Probe. Figuren bekommen eine **eigene Probe**, damit klar bleibt, ob Szene oder Figur das Problem ist.
