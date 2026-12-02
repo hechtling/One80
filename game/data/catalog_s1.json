@@ -1,0 +1,94 @@
+{
+  "_info": "Inhaltskatalog Abschnitt 1 (Kofferraum -> Kiosk). Entwurf 02.12.2026, vom User grob abgenickt, Details offen. Preise in EUR: buy = Einkauf, sell = Verkauf.",
+  "start": {
+    "cash": 50,
+    "trunk_capacity": 60,
+    "stand_slots": 8,
+    "target_days_to_kiosk": [8, 10],
+    "day_minutes": [4, 6]
+  },
+  "goal": {
+    "kiosk": { "cost": 1500, "requires_sales": 300 }
+  },
+  "products": [
+    { "id": "papers", "name": "Longpapers", "tiers": {
+      "ranzig":  { "buy": 0.30, "sell": 1.00 },
+      "okay":    { "buy": 0.60, "sell": 1.80 },
+      "premium": { "buy": 1.20, "sell": 3.00 } } },
+    { "id": "tips", "name": "Filtertips", "tiers": {
+      "ranzig":  { "buy": 0.20, "sell": 0.80 },
+      "okay":    { "buy": 0.40, "sell": 1.50 },
+      "premium": { "buy": 1.00, "sell": 2.50, "note": "Aktivkohle" } } },
+    { "id": "lighter", "name": "Feuerzeug", "tiers": {
+      "ranzig":  { "buy": 0.25, "sell": 1.00 },
+      "okay":    { "buy": 0.60, "sell": 2.00 },
+      "premium": { "buy": 3.00, "sell": 7.00, "note": "Sturm, nachfuellbar" } } },
+    { "id": "grinder", "name": "Grinder", "tiers": {
+      "ranzig":  { "buy": 1.50, "sell": 4.00, "note": "Plastik" },
+      "okay":    { "buy": 4.00, "sell": 10.00, "note": "Alu, 2-teilig" },
+      "premium": { "buy": 10.00, "sell": 22.00, "note": "4-teilig" } } },
+    { "id": "roller", "name": "Drehmaschine", "unlock": { "sales": 150 }, "tiers": {
+      "ranzig":  { "buy": 1.00, "sell": 3.00 },
+      "okay":    { "buy": 2.50, "sell": 6.00 } } },
+    { "id": "munchies", "name": "Munchies/Energy", "unlock": { "location": "kiosk" }, "tiers": {
+      "ranzig":  { "buy": 0.50, "sell": 1.50 } } },
+    { "id": "minibong", "name": "Acryl-Minibong", "unlock": { "location": "kiosk" }, "note": "Vorgeschmack Abschnitt 2", "tiers": {
+      "ranzig":  { "buy": 5.00, "sell": 12.00 } } }
+  ],
+  "tier_unlocks": {
+    "ranzig": { "at_start": true },
+    "okay": { "sales": 100, "story": "atze" },
+    "premium": { "any_of": [ { "skill": "qualitaetsauge" }, { "location": "kiosk" } ] }
+  },
+  "upgrades": [
+    { "id": "big_table",  "where": "trunk", "name": "Groesserer Klapptisch", "cost": 40,  "effect": { "stand_slots": 4 } },
+    { "id": "chalkboard", "where": "trunk", "name": "Kreidetafel",           "cost": 25,  "effect": { "customers_per_hour": 1 } },
+    { "id": "lamp",       "where": "trunk", "name": "Campinglampe",          "cost": 30,  "effect": { "evening_sales": true } },
+    { "id": "roof_rack",  "where": "trunk", "name": "Dachgepaecktraeger",    "cost": 60,  "effect": { "trunk_capacity": 40 } },
+    { "id": "radio",      "where": "trunk", "name": "Radio",                 "cost": 35,  "effect": { "customer_patience_pct": 25 } },
+    { "id": "repair",     "where": "trunk", "name": "Karre reparieren",      "cost": [20, 80], "effect": { "fix_breakdown": true } },
+    { "id": "shelf",      "where": "kiosk", "name": "Regal",                 "cost": 80,  "repeatable": true, "effect": { "stand_slots": 6 } },
+    { "id": "counter",    "where": "kiosk", "name": "Theke mit Kasse",       "cost": 120, "effect": { "checkout_speed_pct": 30 } },
+    { "id": "fridge",     "where": "kiosk", "name": "Kuehlschrank",          "cost": 150, "effect": { "unlock_drinks": true } },
+    { "id": "neon",       "where": "kiosk", "name": "Neonschild",            "cost": 100, "effect": { "walk_in_pct": 20 } }
+  ],
+  "skills": {
+    "_info": "XP aus Verkaeufen, 1 Punkt pro Level, ca. 6 Level in Abschnitt 1.",
+    "verkauf": [
+      { "id": "smalltalk",     "name": "Smalltalk",     "effect": { "upsell_chance_pct": 10 } },
+      { "id": "stammkunden",   "name": "Stammkunden",   "effect": { "return_rate_pct": 20 } },
+      { "id": "ausrufer",      "name": "Ausrufer",      "effect": { "walk_in_pct": 15 } }
+    ],
+    "logistik": [
+      { "id": "tetris",        "name": "Tetris-Packer",     "effect": { "trunk_capacity_pct": 20 } },
+      { "id": "schnaeppchen",  "name": "Schnaeppchenjaeger", "effect": { "buy_price_pct": -5 } },
+      { "id": "schrauber",     "name": "Schrauber",         "effect": { "repair_cost_pct": -30, "breakdown_chance_pct": -30 } }
+    ],
+    "handwerk": [
+      { "id": "fingerfertig",  "name": "Fingerfertig",  "effect": { "stock_and_checkout_speed_pct": 25 } },
+      { "id": "tuetenpacker",  "name": "Tuetenpacker",  "effect": { "unlock_craft": "starter_bag" } },
+      { "id": "qualitaetsauge","name": "Qualitaetsauge","effect": { "unlock_tier": "premium" } }
+    ]
+  },
+  "customers": [
+    { "id": "kiffer",      "name": "Verpeilter Kiffer",    "from": "start", "likes": ["papers", "lighter"], "tiers": ["ranzig"], "frequency": "hoch", "note": "Stammkunde" },
+    { "id": "student",     "name": "Student",              "from": "start", "likes": ["papers", "tips", "roller"], "tiers": ["ranzig", "okay"], "frequency": "mittel" },
+    { "id": "bauarbeiter", "name": "Feierabend-Bauarbeiter","from": "start", "likes": ["lighter", "munchies"], "tiers": ["ranzig", "okay"], "frequency": "mittel", "note": "schnell" },
+    { "id": "party",       "name": "Partyvolk",            "from": "start", "likes": ["papers", "tips"], "tiers": ["ranzig", "okay"], "frequency": "abends/Wochenende", "note": "kauft Mengen" },
+    { "id": "hippie",      "name": "Alt-Hippie",           "from": "start", "likes": ["grinder", "papers"], "tiers": ["okay", "premium"], "frequency": "selten", "note": "zahlt gut" },
+    { "id": "connaisseur", "name": "Connaisseur",          "from": "kiosk", "likes": ["grinder", "lighter", "papers"], "tiers": ["premium"], "frequency": "selten", "note": "meckert ueber Ranzware" }
+  ],
+  "story_characters": [
+    { "id": "atze",  "name": "Atze vom Grossmarkt", "trigger": { "sales": 100 }, "unlocks": "tier okay" },
+    { "id": "rival", "name": "Rivale",               "trigger": { "location": "kiosk" }, "note": "erster Auftritt" }
+  ],
+  "crafts": [
+    { "id": "starter_bag", "name": "Starter-Tuetchen",
+      "inputs": { "papers": 1, "tips": 1, "lighter": 1 }, "input_tier": "ranzig",
+      "extra_cost": 0.00, "sell": 4.00,
+      "note": "Von Hand in Zipbeutel packen + Sticker. Einzeln waeren es 2.80. Spaeter automatisiert." }
+  ],
+  "craft_alternatives": [
+    { "id": "rolled_tips", "name": "Selbstgerollte Filtertips", "material_cost": 0.05, "sell": 0.80, "status": "Alternative, nicht gewaehlt" }
+  ]
+}

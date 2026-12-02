@@ -12,7 +12,18 @@ Konzept: `docs/superpowers/specs/2026-11-29-headshop-tycoon-design.md` – **nur
 - Branch: `claude/superpowers-headshop-tycoon-1ywq1x`. Nicht nach main mergen, kein PR ohne Auftrag.
 
 ## Stand
-- Grafik-Probe (02.12.2026) als gut bewertet. Nächster Schritt laut Fahrplan: **Inhaltskatalog** für Abschnitt 1 (Kofferraum → Kiosk): Produkte, Skills, Zahlen; Claude schlägt vor, User streicht/ergänzt. Danach Balancing-Modell, dann spielbarer Kern.
+- Grafik-Probe (02.12.2026) als gut bewertet.
+- Inhaltskatalog Abschnitt 1 als Entwurf in `game/data/catalog_s1.json` (User hat ihn grob abgenickt, Feinschliff jederzeit).
+
+## Schritte (je Schritt ein neuer Chat; erledigte abhaken, Stand oben kurz nachtragen)
+- [x] 1. Inhaltskatalog Abschnitt 1 → `game/data/catalog_s1.json`
+- [ ] 2. Balancing-Modell: Python-Sim liest den Katalog, prüft Kiosk an Tag 8–10, Zahlen ggf. anpassen
+- [ ] 3. Kern: Verkaufen + Kunden am Stand (Godot, liest Katalog)
+- [ ] 4. Kern: Einkaufsfahrt mit der Karre + Lager/Kofferraum
+- [ ] 5. Kern: Tagesende + witzige Tagesabrechnung
+- [ ] 6. Kern: Upgrades + Skills
+- [ ] 7. Kern: Starter-Tütchen packen (Handgriff)
+- [ ] 8. Kiosk-Freischaltung + Atze/Rivale-Szenen, dann Windows-Build zum Anspielen
 - Bekannte Grafik-Schwächen (später): Karre kastig, Kofferraum leer, Pfützen schwach, OPEN-Schild, Filterseiten gestreift, Grinder-Aufkleber.
 
 ## Aufbau
