@@ -176,6 +176,13 @@ Dateien: `docs/superpowers/spikes/2026-11-29-growlampe/`
 - Figuren aus Grundformen reichen nicht.
 - Blender läuft headless in der Cloud, Vorschau-Renders aufs Tablet funktionieren.
 
+### 6.5 Grafik-Probe vom 02.12.2026
+
+Begehbarer Godot-Build (Windows): Schrottkarre mit offenem Kofferraum, Klapptisch-Stand mit verranzten Papers, Filtern, Feuerzeugen, Grindern und Preisschildern, Abend auf dem Parkplatz. Alles per Skript (Weg A).
+
+**Ergebnis:** Vom Projektinhaber als **gut** bewertet → **weiter**. Weg A trägt.
+**Bekannte Schwächen (später):** Karre noch kastig, Kofferraum leer, Pfützen spiegeln schwach, OPEN-Schild schlecht lesbar, Filterschachtel-Seiten gestreift, Grinder-Aufkleber angeschnitten.
+
 ## 7. Plattform und Technik
 
 ### 7.1 Plattform [Entschieden]
@@ -214,7 +221,7 @@ Dateien: `docs/superpowers/spikes/2026-11-29-growlampe/`
 Leitlinie des Projektinhabers: **Keine große Planung mit Steam, Release oder Terminen.** Erst bauen und schauen, ob es überhaupt nach etwas aussieht. Vorher aber das Konzept fertigstellen.
 
 1. **Konzept** fertigstellen und freigeben (dieses Dokument).
-2. **Grafik-Probe** (Abschnitt 8.2): entscheidet, ob der Skript-Weg trägt.
+2. **Grafik-Probe** (Abschnitt 8.2): erledigt, Ergebnis gut (6.5).
 3. **Erst wenn der Look sitzt:** Inhaltskatalog (alle Abschnitte grob, Abschnitt 1 Kofferraum → Kiosk im Detail mit Produkten, Skills und Zahlen; Claude schlägt vor, Projektinhaber streicht und ergänzt). Dabei werden auch die „später“-Punkte aus Abschnitt 9 geklärt.
 4. **Wirtschafts- und Balancing-Modell** mit Simulation (z. B. „nach wie vielen Tagen ist Stufe 3 bezahlbar?“), Zahlen sind Startwerte.
 5. **Spielbarer Kern** von Abschnitt 1 bauen und testen, ob es sich gut anfühlt.
