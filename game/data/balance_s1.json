@@ -1,0 +1,14 @@
+{
+  "_info": "Annahmen fuer Kundenstrom/Ablauf in Abschnitt 1 (vom Balancing-Modell tools/balance_sim.py genutzt, spaeter auch vom Spiel). Entwurf 03.12.2026.",
+  "day_hours": 8,
+  "customers_per_hour": 5,
+  "frequency_weight": { "hoch": 3, "mittel": 2, "abends/Wochenende": 1.5, "selten": 0.6 },
+  "weekend_days": [6, 7],
+  "weekend_customer_pct": 30,
+  "party_qty": [2, 4],
+  "evening_sales_pct": 20,
+  "patience_lost_pct": 15,
+  "breakdown_chance_pct": 12,
+  "xp_sales_per_level": 80,
+  "max_levels_s1": 6
+}

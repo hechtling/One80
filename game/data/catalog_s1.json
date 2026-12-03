@@ -8,7 +8,7 @@
     "day_minutes": [4, 6]
   },
   "goal": {
-    "kiosk": { "cost": 1500, "requires_sales": 300 }
+    "kiosk": { "cost": 500, "requires_sales": 350, "_balance": "03.12.2026 per tools/balance_sim.py angepasst (vorher 1500 / 300: Kiosk erst ca. Tag 25)" }
   },
   "products": [
     { "id": "papers", "name": "Longpapers", "tiers": {
