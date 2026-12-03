@@ -45,7 +45,20 @@ func test_clock_and_closing() -> void:
 	s.advance(400)
 	check(s.is_closed(), "nicht zu")
 
-func test_start_stock_costs_start_cash() -> void:
+func test_trip_buys_into_trunk() -> void:
 	var s := Shop.from_files(1)
-	s.buy_start_stock("grinder", "ranzig", 2)
-	check(is_equal_approx(s.cash, 50.0 - 3.0), "Kasse %.2f" % s.cash)
+	check(s.offers().size() == 4, "nur Ramsch am Anfang: %s" % [s.offers()])
+	check(s.buy_trip({"grinder:ranzig": 2}) == "" and s.opened, "Fahrt")
+	check(is_equal_approx(s.cash, 50.0 - 3.0 - 2.0), "Kasse %.2f" % s.cash)
+	check(s.trunk["grinder:ranzig"] == 2 and s.minutes == 0.0, "Kofferraum/Zeit")
+	check(s.to_table("grinder:ranzig", 5) == 2 and s.count("grinder", "ranzig") == 2 and s.trunk.is_empty(), "auf den Tisch")
+	check(s.buy_trip({}) == "" and is_equal_approx(s.minutes, 60.0), "Fahrt kostet Zeit")
+	s.advance(999)
+	s.buy_trip({})
+	check(s.day == 2 and s.minutes == 0.0, "nach Feierabend: naechster Tag")
+
+func test_trip_limits() -> void:
+	var s := Shop.from_files(1)
+	check(s.cart_error({"papers:ranzig": 61}) != "", "Kofferraum ueberladen")
+	check(s.cart_error({"grinder:ranzig": 33}) != "", "zu teuer")
+	check(s.buy_trip({"grinder:ranzig": 99}) != "" and s.trunk.is_empty(), "trotzdem gekauft")

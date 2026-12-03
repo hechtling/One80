@@ -12,7 +12,9 @@ var cash := 0.0
 var sales := 0
 var day := 1
 var minutes := 0.0  # Spielminuten seit Tagesbeginn
-var stock := {}  # "pid:tier" -> Stueck
+var stock := {}  # "pid:tier" -> Stueck auf dem Tisch (nur davon wird verkauft)
+var trunk := {}  # "pid:tier" -> Stueck im Kofferraum (Lager)
+var opened := false  # Tag 1: erst nach der ersten Einkaufsfahrt
 
 static func from_files(seed := 0) -> Shop:
 	var s := Shop.new()
@@ -43,10 +45,88 @@ func count(pid: String, tier: String) -> int:
 func add_stock(pid: String, tier: String, n: int) -> void:
 	stock["%s:%s" % [pid, tier]] = count(pid, tier) + n
 
-## Kauft Startware vom Startgeld (Einkauf selbst kommt in Schritt 4).
-func buy_start_stock(pid: String, tier: String, n: int) -> void:
-	add_stock(pid, tier, n)
-	cash -= n * price(pid, tier, "buy")
+# --- Kofferraum + Einkaufsfahrt ------------------------------------------
+static func key(pid: String, tier: String) -> String:
+	return "%s:%s" % [pid, tier]
+
+static func total(d: Dictionary) -> int:
+	var n := 0
+	for k in d:
+		n += int(d[k])
+	return n
+
+func capacity() -> int:
+	return int(cat["start"]["trunk_capacity"])
+
+## Alles, was man dabei hat (Kofferraum + Tisch), muss in die Karre passen.
+func load_total() -> int:
+	return total(trunk) + total(stock)
+
+func tier_ok(t: String) -> bool:
+	if t == "ranzig":
+		return true
+	if t == "okay":
+		return sales >= int(cat["tier_unlocks"]["okay"]["sales"])
+	return false  # premium: Skill/Kiosk (spaeter)
+
+## Was der Grosshandel gerade anbietet: [[pid, tier], ...]
+func offers() -> Array:
+	var out := []
+	for p in cat["products"]:
+		var u: Dictionary = p.get("unlock", {})
+		if u.has("location") or sales < int(u.get("sales", 0)):
+			continue
+		for t in p["tiers"]:
+			if tier_ok(t):
+				out.append([p["id"], t])
+	return out
+
+func fuel() -> float:
+	return minf(float(bal["trip_fuel_eur"]), cash)
+
+func cart_cost(cart: Dictionary) -> float:
+	var c := 0.0
+	for k in cart:
+		var a: PackedStringArray = k.split(":")
+		c += int(cart[k]) * price(a[0], a[1], "buy")
+	return c
+
+func cart_error(cart: Dictionary) -> String:
+	if load_total() + total(cart) > capacity():
+		return "PASST NICHT IN DIE KARRE."
+	if cart_cost(cart) + fuel() > cash + 0.001:
+		return "ZU WENIG KOHLE."
+	return ""
+
+## Fahrt zum Grosshandel: Ware in den Kofferraum, Sprit + Zeit weg. "" = ok.
+## Nach Feierabend geht es mit dem naechsten Tag weiter (Tagesabrechnung: Schritt 5).
+func buy_trip(cart: Dictionary) -> String:
+	var err := cart_error(cart)
+	if err != "":
+		return err
+	cash -= cart_cost(cart) + fuel()
+	for k in cart:
+		if int(cart[k]) > 0:
+			trunk[k] = int(trunk.get(k, 0)) + int(cart[k])
+	if not opened:
+		opened = true
+	elif is_closed():
+		day += 1
+		minutes = 0.0
+	else:
+		minutes += float(bal["trip_minutes"])
+	return ""
+
+## Legt bis zu n Stueck aus dem Kofferraum auf den Tisch, gibt die Menge zurueck.
+func to_table(k: String, n: int) -> int:
+	var m := mini(n, int(trunk.get(k, 0)))
+	if m <= 0:
+		return 0
+	trunk[k] = int(trunk[k]) - m
+	if trunk[k] == 0:
+		trunk.erase(k)
+	stock[k] = int(stock.get(k, 0)) + m
+	return m
 
 func tier_in_stock(pid: String, tiers: Array) -> String:
 	var rev := tiers.duplicate()

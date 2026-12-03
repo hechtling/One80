@@ -120,9 +120,11 @@ def build_prices(prices, seed: int = 7) -> None:
     from models.price_tag import build_price
     tmp = tempfile.mkdtemp()
     for text in prices:
+        safe = "".join(ch if ch.isalnum() else "_" for ch in text)
+        if (ROOT / "game/assets/goods" / f"price_{safe}.glb").exists():
+            continue  # schon gebacken (zum Neubacken .glb loeschen)
         fresh()
         obj = build_price(text, seed)
-        safe = "".join(ch if ch.isalnum() else "_" for ch in text)
         bake_model(obj, f"price_{safe}", tmp)
         export(obj, ROOT / "game/assets/goods" / f"price_{safe}.glb")
         print("built price", text, flush=True)
@@ -143,10 +145,11 @@ def stand_prices() -> list[str]:
     cat = json.loads((d / "catalog_s1.json").read_text())
     prods = {p["id"]: p for p in cat["products"]}
     out = []
-    for g in json.loads((d / "stand_s1.json").read_text())["start_goods"]:
-        v = prods[g["product"]]["tiers"][g["tier"]]["sell"]
+    for pid in json.loads((d / "stand_s1.json").read_text())["per_slot"]:
+      for t in prods[pid]["tiers"].values():
+        v = t["sell"]
         out.append(f"{int(v)} €" if v == int(v) else f"{v:.2f} €".replace(".", ","))
-    return out
+    return sorted(set(out))
 
 
 def contact_sheet(paths, out: pathlib.Path, cols: int = 4) -> None:

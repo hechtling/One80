@@ -32,7 +32,7 @@ static func build(root: Node3D, goods: Array, slots_parent: Node) -> void:
 		var stack := Node3D.new()
 		stack.name = "%s_%s" % [g["slot"], g["model"]]
 		stack.add_to_group("goods_stack")
-		for k in ["product", "tier"]:
+		for k in ["product", "tier", "where", "slot_i"]:
 			if g.has(k):
 				stack.set_meta(k, g[k])
 		root.add_child(stack)
@@ -57,6 +57,8 @@ static func build(root: Node3D, goods: Array, slots_parent: Node) -> void:
 			# Leserichtung (lokal +X) zeigt zur rechten Hand des Spielers (+Z)
 			item.rotation.y = -PI / 2 + rng.randf_range(-0.08, 0.08)
 			stack.add_child(item)
+		if not g.has("price"):  # Kofferraum: ohne Preisschild
+			continue
 		var tag: Node3D
 		if ResourceLoader.exists(price_path(g["price"])):
 			tag = load(price_path(g["price"])).instantiate()

@@ -117,6 +117,7 @@ class Run:
                 self.cap += e.get("trunk_capacity", 0)
                 self.extra_cph += e.get("customers_per_hour", 0)
         if not self.broken:
+            self.cash -= min(self.b["trip_fuel_eur"], self.cash)  # Sprit fuer die Einkaufsfahrt
             self.restock(day)
 
     def restock(self, day):

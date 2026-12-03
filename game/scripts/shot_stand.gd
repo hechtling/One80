@@ -8,6 +8,16 @@ func _run() -> void:
 	var out: String = OS.get_cmdline_user_args()[0]
 	var scene: Node = load("res://scenes/stand.tscn").instantiate()
 	root.add_child(scene)
+	await process_frame
+	scene.open_trip()
+	for o in scene.shop.offers():
+		scene.menu.add(Shop.key(o[0], o[1]), {"papers": 30, "tips": 12, "lighter": 12, "grinder": 6}[o[0]])
+	if "--menu" in OS.get_cmdline_user_args():  # Screenshot vom Grosshandel-Menue
+		for _i in 10:
+			await process_frame
+		root.get_texture().get_image().save_png(out.path_join("grosshandel.png"))
+		print("SHOT grosshandel")
+	scene.menu._go()
 	scene.spawn_in = INF
 	for i in 3:
 		var c: Customer = scene.spawn_customer()

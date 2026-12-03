@@ -8,20 +8,117 @@ var cfg: Dictionary
 var queue: Array = []  # Customer, vorne zuerst
 var spawn_in := 3.0  # Spielminuten bis zum naechsten Kunden
 var closed_shown := false
+var table: Array = []  # je Tischplatz {key, n}
+var menu: Wholesale = null
 
 func _load_layout() -> Dictionary:
 	cfg = JSON.parse_string(FileAccess.get_file_as_string(STAND))
 	shop = Shop.from_files()
+	for _i in cfg["table_slots"].size():
+		table.append({"key": "", "n": 0})
 	return cfg
 
+func _model(pid: String, i: int) -> String:
+	var m: Array = cfg["models"][pid]
+	return m[i % m.size()]
+
+## Stapel fuer Tisch (mit Preis) und Kofferraum (ohne) aus dem aktuellen Bestand.
 func _goods(c: Dictionary) -> Array:
 	var goods := []
-	for g in c["start_goods"]:
-		shop.buy_start_stock(g["product"], g["tier"], int(g["count"]))
-		var e: Dictionary = g.duplicate()
-		e["price"] = price_tag(shop.price(g["product"], g["tier"]))
-		goods.append(e)
+	for i in table.size():
+		var t: Dictionary = table[i]
+		if t["n"] <= 0:
+			continue
+		var a: PackedStringArray = t["key"].split(":")
+		goods.append({"slot": c["table_slots"][i], "product": a[0], "tier": a[1], "model": _model(a[0], i),
+			"count": t["n"], "price": price_tag(shop.price(a[0], a[1])), "where": "table", "slot_i": i})
+	var keys := shop.trunk.keys()
+	keys.sort_custom(func(x, y): return shop.trunk[x] > shop.trunk[y])
+	for j in mini(keys.size(), c["trunk_slots"].size()):
+		var a: PackedStringArray = keys[j].split(":")
+		goods.append({"slot": c["trunk_slots"][j], "product": a[0], "tier": a[1], "model": _model(a[0], j),
+			"count": mini(int(shop.trunk[keys[j]]), int(c["trunk_show_max"])), "where": "trunk"})
 	return goods
+
+func _rebuild() -> void:
+	for s in get_tree().get_nodes_in_group("goods_stack"):
+		s.remove_from_group("goods_stack")
+		s.queue_free()
+	ProbeBuilder.build(self, _goods(cfg), env_nodes["stand"])
+
+func _top_up(t: Dictionary) -> int:
+	var pid: String = t["key"].split(":")[0]
+	var m := shop.to_table(t["key"], int(cfg["per_slot"][pid]) - int(t["n"]))
+	t["n"] += m
+	return m
+
+## Kofferraum -> Tisch: angebrochene Plaetze auffuellen, freie mit neuen Sorten belegen.
+func refill_table() -> int:
+	var moved := 0
+	for t in table:
+		if t["n"] > 0:
+			moved += _top_up(t)
+		else:
+			t["key"] = ""
+	for t in table:
+		if t["key"] != "":
+			continue
+		var best := ""
+		var best_score := -INF
+		for k in shop.trunk:
+			var on_table := table.filter(func(x): return x["key"] == k).size()
+			var score := float(shop.trunk[k]) - 1000.0 * on_table
+			if score > best_score:
+				best_score = score
+				best = k
+		if best == "":
+			break
+		t["key"] = best
+		moved += _top_up(t)
+	_rebuild()
+	return moved
+
+func open_trip() -> void:
+	if menu:
+		return
+	menu = Wholesale.new()
+	$HUD.add_child(menu)
+	menu.setup(shop, cfg["wholesaler"])
+	menu.finished.connect(_on_trip)
+	menu.cancelled.connect(_close_menu)
+	$Player.set_physics_process(false)
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func _close_menu() -> void:
+	if menu:
+		menu.queue_free()
+		menu = null
+	$Player.set_physics_process(true)
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _on_trip(cart: Dictionary) -> void:
+	var was_open := shop.opened and not shop.is_closed()
+	var day0 := shop.day
+	var err := shop.buy_trip(cart)
+	if err != "":
+		$HUD.toast(err)
+		return
+	_close_menu()
+	if was_open:  # Wer wartet, ist weg, wenn man wiederkommt.
+		for c in queue.duplicate():
+			_send_away(c, _line("angry"))
+	if shop.day != day0:
+		closed_shown = false
+		spawn_in = 3.0
+	refill_table()
+	var lines: Array = cfg["trip_lines"]
+	var msg: String = lines[shop.rng.randi() % lines.size()]
+	if shop.day != day0:
+		msg = "TAG %d – STAND IST OFFEN. %s" % [shop.day, msg]
+	$HUD.toast(msg, 3.5)
+	_refresh()
 
 static func price_tag(v: float) -> String:
 	if is_equal_approx(v, roundf(v)):
@@ -30,6 +127,7 @@ static func price_tag(v: float) -> String:
 
 func _setup_hud(_c: Dictionary) -> void:
 	$HUD.setup_game()
+	$HUD.toast("ERSTMAL WARE HOLEN: [E] EINKAUFSFAHRT", 0)
 	var p: Array = cfg["seller_pos"]
 	$Player.global_position = Vector3(p[0], p[1], p[2])
 	$Player.rotation.y = PI / 2  # Blick nach -X, zur Kundschaft
@@ -43,8 +141,10 @@ func _game_minutes_per_sec() -> float:
 	return float(shop.bal["day_hours"]) * 60.0 / float(cfg["day_seconds"])
 
 func _process(delta: float) -> void:
+	if menu:
+		return  # beim Grosshaendler steht die Zeit
 	var gm := delta * _game_minutes_per_sec()
-	if not shop.is_closed():
+	if shop.opened and not shop.is_closed():
 		shop.advance(gm)
 		spawn_in -= gm
 		if spawn_in <= 0.0:
@@ -97,11 +197,27 @@ func _send_away(c: Customer, text: String) -> void:
 	c.leave(_v(pts[shop.rng.randi() % pts.size()]))
 
 func _unhandled_input(event: InputEvent) -> void:
+	if menu:
+		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
 			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var s := aimed_stack()
-		if s:
+		if s and s.get_meta("where", "") == "trunk":
+			_refill_toast()
+		elif s:
 			hand_over(s)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_E:
+			open_trip()
+		elif event.physical_keycode == KEY_R:
+			_refill_toast()
+
+func _refill_toast() -> void:
+	if shop.trunk.is_empty():
+		$HUD.toast("KOFFERRAUM IST LEER. [E] EINKAUFEN")
+		return
+	var n := refill_table()
+	$HUD.toast("%d STK AUF DEN TISCH." % n if n > 0 else "TISCH IST VOLL.")
 
 ## Stapel unter dem Fadenkreuz (innerhalb Reichweite) oder null.
 func aimed_stack() -> Node3D:
@@ -123,6 +239,9 @@ func _hover_text() -> String:
 	if s == null or not s.has_meta("product"):
 		return ""
 	var pid: String = s.get_meta("product")
+	if s.get_meta("where", "") == "trunk":
+		return "KOFFERRAUM: %s (%s) · %d STK · KLICK = AUF DEN TISCH" % [shop.product_name(pid).to_upper(),
+			String(s.get_meta("tier")).to_upper(), int(shop.trunk.get(Shop.key(pid, s.get_meta("tier")), 0))]
 	return "%s (%s) · %s · %d STK" % [shop.product_name(pid).to_upper(), String(s.get_meta("tier")).to_upper(),
 		Shop.euro(shop.price(pid, s.get_meta("tier"))), _items(s).size()]
 
@@ -131,6 +250,8 @@ func _items(s: Node3D) -> Array:
 
 ## Ein Stueck vom Stapel an den vordersten Kunden. Gibt true bei Verkauf.
 func hand_over(s: Node3D) -> bool:
+	if s.get_meta("where", "") != "table":
+		return false
 	if queue.is_empty() or queue[0].state != "waiting":
 		$HUD.toast("GERADE WILL KEINER WAS.")
 		return false
@@ -146,6 +267,7 @@ func hand_over(s: Node3D) -> bool:
 		$HUD.toast("STAPEL IST LEER.")
 		return false
 	items[-1].queue_free()
+	table[int(s.get_meta("slot_i"))]["n"] -= 1
 	c.got += 1
 	$HUD.toast("+ " + Shop.euro(shop.price(pid, tier)), 1.2)
 	if c.got >= int(c.data["qty"]):
@@ -159,8 +281,9 @@ func _refresh() -> void:
 	var goal: Dictionary = shop.cat["goal"]["kiosk"]
 	$HUD.set_money(Shop.euro(shop.cash))
 	$HUD.set_clock("TAG %d · %s" % [shop.day, shop.clock_text()])
-	$HUD.set_task("ZIEL: KIOSK", "VERKÄUFE + %s ANSPAREN" % Shop.euro(goal["cost"]).replace(",00", ""),
-		"VERKÄUFE: %d / %d" % [shop.sales, int(goal["requires_sales"])])
-	if shop.is_closed() and queue.is_empty() and not closed_shown:
+	$HUD.set_task("ZIEL: KIOSK", "VERKÄUFE: %d / %d · %s ANSPAREN" % [shop.sales, int(goal["requires_sales"]),
+		Shop.euro(goal["cost"]).replace(",00", "")],
+		"KOFFERRAUM %d/%d · [E] EINKAUF · [R] AUFFÜLLEN" % [Shop.total(shop.trunk), shop.capacity()])
+	if shop.opened and shop.is_closed() and queue.is_empty() and not closed_shown:
 		closed_shown = true
-		$HUD.toast("FEIERABEND! (TAGESABRECHNUNG KOMMT IN SCHRITT 5)", 0)
+		$HUD.toast("FEIERABEND! [E] EINKAUFEN FÜR MORGEN", 0)

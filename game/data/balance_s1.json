@@ -23,6 +23,8 @@
   "xp_sales_per_level": 80,
   "max_levels_s1": 6,
   "day_start_hour": 10,
+  "trip_fuel_eur": 2,
+  "trip_minutes": 60,
   "patience_sec": 35,
   "patience_factor": {
     "bauarbeiter": 0.6,

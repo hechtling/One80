@@ -12,15 +12,34 @@ func _spawn() -> Node:
 
 func test_stand_built_from_catalog() -> void:
 	var scene := await _spawn()
-	var stacks: Array = scene.get_tree().get_nodes_in_group("goods_stack")
-	check(stacks.size() == scene.cfg["start_goods"].size(), "Stapel %d" % stacks.size())
-	for s in stacks:
-		check(s.has_meta("product") and s.get_node_or_null("PriceTag") != null, "Stapel ohne Daten: " + s.name)
-	check(scene.shop.cash > 0.0 and scene.shop.cash < 50.0, "Startkasse %.2f" % scene.shop.cash)
+	check(scene.get_tree().get_nodes_in_group("goods_stack").is_empty(), "Tisch nicht leer")
+	_trip(scene)
+	await tree.process_frame
+	var table := 0
+	var trunk := 0
+	for s in scene.get_tree().get_nodes_in_group("goods_stack"):
+		check(s.has_meta("product"), "Stapel ohne Daten: " + s.name)
+		if s.get_meta("where") == "table":
+			table += 1
+			check(s.get_node_or_null("PriceTag") != null, "kein Preisschild")
+		else:
+			trunk += 1
+	check(table == 8 and trunk > 0, "Tisch %d, Kofferraum %d" % [table, trunk])
+	check(scene.shop.cash > 0.0 and scene.shop.cash < 50.0 and scene.shop.opened, "Startkasse %.2f" % scene.shop.cash)
 	scene.queue_free()
+
+## Einkaufsfahrt wie ein Spieler: Menue auf, Kofferraum voll machen (60), losfahren.
+func _trip(scene: Node) -> void:
+	scene.open_trip()
+	for o in scene.shop.offers():
+		scene.menu.add(Shop.key(o[0], o[1]), {"papers": 30, "tips": 12, "lighter": 12, "grinder": 6}[o[0]])
+	scene.menu._go()
+	check(scene.menu == null, "Menue bleibt offen")
 
 func test_serve_customer() -> void:
 	var scene := await _spawn()
+	_trip(scene)
+	await tree.process_frame
 	scene.spawn_in = INF
 	var c: Customer = scene.spawn_customer({"type": "party", "name": "Partyvolk", "tiers": ["ranzig", "okay"], "qty": 2, "ok": true, "want": "papers"})
 	c.position = scene._spot(0)
@@ -30,6 +49,7 @@ func test_serve_customer() -> void:
 	var papers: Node3D = null
 	var grinder: Node3D = null
 	for s in scene.get_tree().get_nodes_in_group("goods_stack"):
+		if s.get_meta("where") != "table": continue
 		if s.get_meta("product") == "papers": papers = s
 		if s.get_meta("product") == "grinder": grinder = s
 	var cash0: float = scene.shop.cash
