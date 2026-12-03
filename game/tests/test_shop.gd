@@ -55,7 +55,22 @@ func test_trip_buys_into_trunk() -> void:
 	check(s.buy_trip({}) == "" and is_equal_approx(s.minutes, 60.0), "Fahrt kostet Zeit")
 	s.advance(999)
 	s.buy_trip({})
-	check(s.day == 2 and s.minutes == 0.0, "nach Feierabend: naechster Tag")
+	check(s.day == 1, "Fahrt nach Feierabend startet keinen neuen Tag")
+
+func test_day_report() -> void:
+	var s := Shop.from_files(1)
+	s.buy_trip({"papers:ranzig": 10})
+	s.to_table("papers:ranzig", 10)
+	s.sell("papers", "ranzig")
+	s.sell("papers", "ranzig")
+	s.note_missed()
+	var r := s.day_report(40.0)
+	check(r["sales"] == 2 and r["missed"] == 1 and r["best"] == "papers", "Zahlen %s" % [r])
+	check(is_equal_approx(r["profit"], r["revenue"] - r["goods"] - r["fuel"]) and r["fuel"] > 0.0, "Ergebnis")
+	check(r["mood"] == "loss", "Spruch-Kategorie " + r["mood"])
+	s.advance(999)
+	s.end_day()
+	check(s.day == 2 and s.minutes == 0.0 and s.today["sales"] == 0 and s.day_report(40.0)["mood"] == "zero", "neuer Tag")
 
 func test_trip_limits() -> void:
 	var s := Shop.from_files(1)

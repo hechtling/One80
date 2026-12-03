@@ -15,12 +15,14 @@ var minutes := 0.0  # Spielminuten seit Tagesbeginn
 var stock := {}  # "pid:tier" -> Stueck auf dem Tisch (nur davon wird verkauft)
 var trunk := {}  # "pid:tier" -> Stueck im Kofferraum (Lager)
 var opened := false  # Tag 1: erst nach der ersten Einkaufsfahrt
+var today := {}  # Tageszahlen fuer die Abrechnung, siehe _new_day()
 
 static func from_files(seed := 0) -> Shop:
 	var s := Shop.new()
 	s.cat = JSON.parse_string(FileAccess.get_file_as_string(CATALOG))
 	s.bal = JSON.parse_string(FileAccess.get_file_as_string(BALANCE))
 	s.cash = float(s.cat["start"]["cash"])
+	s._new_day()
 	if seed != 0:
 		s.rng.seed = seed
 	else:
@@ -99,23 +101,57 @@ func cart_error(cart: Dictionary) -> String:
 	return ""
 
 ## Fahrt zum Grosshandel: Ware in den Kofferraum, Sprit + Zeit weg. "" = ok.
-## Nach Feierabend geht es mit dem naechsten Tag weiter (Tagesabrechnung: Schritt 5).
+## Nach Feierabend kostet die Fahrt keine Zeit mehr (Ware fuer morgen); den Tag beendet end_day().
 func buy_trip(cart: Dictionary) -> String:
 	var err := cart_error(cart)
 	if err != "":
 		return err
+	today["goods"] += cart_cost(cart)
+	today["fuel"] += fuel()
 	cash -= cart_cost(cart) + fuel()
 	for k in cart:
 		if int(cart[k]) > 0:
 			trunk[k] = int(trunk.get(k, 0)) + int(cart[k])
 	if not opened:
 		opened = true
-	elif is_closed():
-		day += 1
-		minutes = 0.0
-	else:
-		minutes += float(bal["trip_minutes"])
+	elif not is_closed():
+		minutes = minf(minutes + float(bal["trip_minutes"]), float(bal["day_hours"]) * 60.0)
 	return ""
+
+func _new_day() -> void:
+	today = {"revenue": 0.0, "goods": 0.0, "fuel": 0.0, "sales": 0, "missed": 0, "sold": {}, "cash_start": cash}
+
+func note_missed() -> void:
+	today["missed"] += 1
+
+## Zahlen fuer die Tagesabrechnung. mood waehlt den Spruch (stand_s1.json report.lines).
+func day_report(great_profit: float) -> Dictionary:
+	var r := today.duplicate(true)
+	r["day"] = day
+	r["profit"] = r["revenue"] - r["goods"] - r["fuel"]
+	r["cash"] = cash
+	var best := ""
+	for pid in r["sold"]:
+		if best == "" or r["sold"][pid] > r["sold"][best]:
+			best = pid
+	r["best"] = best
+	if r["sales"] == 0:
+		r["mood"] = "zero"
+	elif r["profit"] < 0.0:
+		r["mood"] = "loss"
+	elif r["missed"] > r["sales"]:
+		r["mood"] = "missed"
+	elif r["profit"] >= great_profit:
+		r["mood"] = "great"
+	else:
+		r["mood"] = "normal"
+	return r
+
+## Tag abschliessen: naechster Morgen, 10 Uhr.
+func end_day() -> void:
+	day += 1
+	minutes = 0.0
+	_new_day()
 
 ## Legt bis zu n Stueck aus dem Kofferraum auf den Tisch, gibt die Menge zurueck.
 func to_table(k: String, n: int) -> int:
@@ -143,6 +179,9 @@ func sell(pid: String, tier: String) -> float:
 	var p := price(pid, tier)
 	cash += p
 	sales += 1
+	today["revenue"] += p
+	today["sales"] += 1
+	today["sold"][pid] = int(today["sold"].get(pid, 0)) + 1
 	return p
 
 ## Wuerfelt den naechsten Kunden. want = Produkt, ok = false wenn nix Passendes da ist.

@@ -21,6 +21,17 @@
   },
   "wholesaler": "RAMSCH-RONNY · GROSSHANDEL",
   "trip_lines": ["RONNY: \"NIMM MEHR, IS BILLIG!\"", "DIE KARRE HAT'S GESCHAFFT.", "AUSPUFF HÄLT NOCH.", "TANKANZEIGE: GELB."],
+  "report": {
+    "_info": "Tagesabrechnung (Schritt 5). mood: zero = nix verkauft, loss = Minus, missed = mehr Kunden verpasst als bedient, great = Gewinn >= great_profit, sonst normal. {best} = Renner, {missed} = verpasste Kunden.",
+    "great_profit": 40,
+    "lines": {
+      "zero":   ["NULL VERKÄUFE. DIE TAUBEN HABEN WENIGSTENS ZUGEGUCKT.", "HEUTE WAR DER KOFFERRAUM NUR DEKO.", "UMSATZ: EIN SCHULTERZUCKEN."],
+      "loss":   ["RONNY HAT HEUTE MEHR VERDIENT ALS DU.", "IM MINUS. ABER MIT STIL.", "DIE KARRE SÄUFT MEHR ALS DIE KUNDSCHAFT KAUFT."],
+      "missed": ["{missed} KUNDEN SIND WIEDER ABGEZOGEN. DIE ERZÄHLEN DAS WEITER.", "MEHR LEUTE WEGGESCHICKT ALS BEDIENT. MUTIGES KONZEPT.", "DER PARKPLATZ HAT HEUTE MEHR ABSCHIEDE GESEHEN ALS DER BAHNHOF."],
+      "great":  ["DER KOFFERRAUM BRUMMT. RONNY WIRD NERVÖS.", "SO EIN TAG, UND DIE KARRE KRIEGT BALD NEUE FUSSMATTEN.", "{best} GINGEN WEG WIE NIX. DER PARKPLATZ GEHÖRT DIR."],
+      "normal": ["SOLIDER TAG. DIE KARRE SPRINGT MORGEN BESTIMMT AUCH WIEDER AN.", "KEIN REICHTUM, ABER EHRLICHE ARBEIT. GLAUBT MAN.", "{best} LAUFEN. DER REST GUCKT ZU."]
+    }
+  },
   "looks": {
     "kiffer":      { "body": [0.36, 0.48, 0.25], "head": [0.85, 0.68, 0.55], "height": 1.0 },
     "student":     { "body": [0.20, 0.32, 0.55], "head": [0.92, 0.76, 0.62], "height": 1.03 },

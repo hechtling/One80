@@ -66,3 +66,16 @@ func test_seller_aims_at_goods() -> void:
 	var fwd := -cam.global_basis.z
 	check(fwd.x < -0.5, "Verkaeufer schaut nicht zur Kundschaft")
 	scene.queue_free()
+
+func test_day_report_and_next_day() -> void:
+	var scene := await _spawn()
+	_trip(scene)
+	await tree.process_frame
+	scene.end_day()
+	check(scene.report == null and scene.end_armed, "vor 18 Uhr ohne Rueckfrage beendet")
+	scene.shop.advance(999)
+	scene.end_day()
+	check(scene.report != null and scene.report.quip != "", "keine Abrechnung")
+	scene.report._go()
+	check(scene.report == null and scene.shop.day == 2 and scene.shop.minutes == 0.0, "kein neuer Tag")
+	scene.queue_free()

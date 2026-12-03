@@ -38,4 +38,16 @@ func _run() -> void:
 			await process_frame
 		root.get_texture().get_image().save_png(out.path_join(String(shot["name"]) + ".png"))
 		print("SHOT ", shot["name"])
+	if "--report" in OS.get_cmdline_user_args():  # Screenshot der Tagesabrechnung
+		for k in ["papers:ranzig", "tips:ranzig", "lighter:ranzig"]:
+			var a: PackedStringArray = k.split(":")
+			for _n in 7:
+				scene.shop.sell(a[0], a[1])
+		scene.shop.note_missed()
+		scene.shop.advance(999)
+		scene.end_day()
+		for _i in 10:
+			await process_frame
+		root.get_texture().get_image().save_png(out.path_join("abrechnung.png"))
+		print("SHOT abrechnung")
 	quit(0)

@@ -10,6 +10,8 @@ var spawn_in := 3.0  # Spielminuten bis zum naechsten Kunden
 var closed_shown := false
 var table: Array = []  # je Tischplatz {key, n}
 var menu: Wholesale = null
+var report: DayReport = null
+var end_armed := false  # [F] vor 18 Uhr: zweimal druecken
 
 func _load_layout() -> Dictionary:
 	cfg = JSON.parse_string(FileAccess.get_file_as_string(STAND))
@@ -86,21 +88,59 @@ func open_trip() -> void:
 	menu.setup(shop, cfg["wholesaler"])
 	menu.finished.connect(_on_trip)
 	menu.cancelled.connect(_close_menu)
-	$Player.set_physics_process(false)
+	_ui_mode(true)
+
+func _ui_mode(on: bool) -> void:
+	$Player.set_physics_process(not on)
 	if DisplayServer.get_name() != "headless":
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
 
 func _close_menu() -> void:
 	if menu:
 		menu.queue_free()
 		menu = null
-	$Player.set_physics_process(true)
-	if DisplayServer.get_name() != "headless":
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_ui_mode(false)
+
+## [F]: Tag beenden und abrechnen. Vor Feierabend nur nach Rueckfrage (zweites [F]).
+func end_day() -> void:
+	if report or menu:
+		return
+	if not shop.opened:
+		$HUD.toast("ERST WARE HOLEN: [E] EINKAUFSFAHRT")
+		return
+	if not shop.is_closed() and not end_armed:
+		end_armed = true
+		$HUD.toast("NOCH OFFEN BIS %02d:00. NOCHMAL [F] = DICHTMACHEN" % (int(shop.bal["day_start_hour"]) + int(shop.bal["day_hours"])), 3.0)
+		return
+	for c in queue.duplicate():
+		_send_away(c, "SCHON ZU?!")
+	_refresh()
+	$HUD.toast("", 0.01)
+	var rc: Dictionary = cfg["report"]
+	var r := shop.day_report(float(rc["great_profit"]))
+	var goal: Dictionary = shop.cat["goal"]["kiosk"]
+	report = DayReport.new()
+	$HUD.add_child(report)
+	report.setup(r, rc["lines"], shop.product_name(r["best"]) if r["best"] != "" else "", shop.rng,
+		"KIOSK: %d / %d VERKÄUFE · %s / %s" % [shop.sales, int(goal["requires_sales"]), Shop.euro(shop.cash),
+		Shop.euro(goal["cost"]).replace(",00", "")])
+	report.next_day.connect(_on_next_day)
+	_ui_mode(true)
+
+func _on_next_day() -> void:
+	shop.end_day()
+	report.queue_free()
+	report = null
+	_ui_mode(false)
+	closed_shown = false
+	end_armed = false
+	spawn_in = 3.0
+	refill_table()
+	$HUD.toast("TAG %d – STAND IST OFFEN." % shop.day, 3.0)
+	_refresh()
 
 func _on_trip(cart: Dictionary) -> void:
 	var was_open := shop.opened and not shop.is_closed()
-	var day0 := shop.day
 	var err := shop.buy_trip(cart)
 	if err != "":
 		$HUD.toast(err)
@@ -109,14 +149,12 @@ func _on_trip(cart: Dictionary) -> void:
 	if was_open:  # Wer wartet, ist weg, wenn man wiederkommt.
 		for c in queue.duplicate():
 			_send_away(c, _line("angry"))
-	if shop.day != day0:
-		closed_shown = false
-		spawn_in = 3.0
-	refill_table()
 	var lines: Array = cfg["trip_lines"]
 	var msg: String = lines[shop.rng.randi() % lines.size()]
-	if shop.day != day0:
-		msg = "TAG %d – STAND IST OFFEN. %s" % [shop.day, msg]
+	if shop.is_closed():
+		msg = "WARE FÜR MORGEN IM KOFFERRAUM. [F] TAG BEENDEN"
+	else:
+		refill_table()
 	$HUD.toast(msg, 3.5)
 	_refresh()
 
@@ -141,8 +179,8 @@ func _game_minutes_per_sec() -> float:
 	return float(shop.bal["day_hours"]) * 60.0 / float(cfg["day_seconds"])
 
 func _process(delta: float) -> void:
-	if menu:
-		return  # beim Grosshaendler steht die Zeit
+	if menu or report:
+		return  # beim Grosshaendler / in der Abrechnung steht die Zeit
 	var gm := delta * _game_minutes_per_sec()
 	if shop.opened and not shop.is_closed():
 		shop.advance(gm)
@@ -189,7 +227,9 @@ func _line(kind: String, p := "") -> String:
 	var arr: Array = cfg["lines"][kind]
 	return String(arr[shop.rng.randi() % arr.size()]).replace("{p}", p.to_upper())
 
-func _send_away(c: Customer, text: String) -> void:
+func _send_away(c: Customer, text: String, missed := true) -> void:
+	if missed:
+		shop.note_missed()
 	c.say(text)
 	c.bubble.modulate = Color.WHITE
 	queue.erase(c)
@@ -197,7 +237,7 @@ func _send_away(c: Customer, text: String) -> void:
 	c.leave(_v(pts[shop.rng.randi() % pts.size()]))
 
 func _unhandled_input(event: InputEvent) -> void:
-	if menu:
+	if menu or report:
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
 			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -211,6 +251,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			open_trip()
 		elif event.physical_keycode == KEY_R:
 			_refill_toast()
+		elif event.physical_keycode == KEY_F:
+			end_day()
 
 func _refill_toast() -> void:
 	if shop.trunk.is_empty():
@@ -271,7 +313,7 @@ func hand_over(s: Node3D) -> bool:
 	c.got += 1
 	$HUD.toast("+ " + Shop.euro(shop.price(pid, tier)), 1.2)
 	if c.got >= int(c.data["qty"]):
-		_send_away(c, _line("thanks"))
+		_send_away(c, _line("thanks"), false)
 	else:
 		c.say(c.request_text())
 	_refresh()
@@ -283,7 +325,7 @@ func _refresh() -> void:
 	$HUD.set_clock("TAG %d · %s" % [shop.day, shop.clock_text()])
 	$HUD.set_task("ZIEL: KIOSK", "VERKÄUFE: %d / %d · %s ANSPAREN" % [shop.sales, int(goal["requires_sales"]),
 		Shop.euro(goal["cost"]).replace(",00", "")],
-		"KOFFERRAUM %d/%d · [E] EINKAUF · [R] AUFFÜLLEN" % [Shop.total(shop.trunk), shop.capacity()])
+		"KOFFERRAUM %d/%d · [E] EINKAUF · [R] AUFFÜLLEN · [F] TAG BEENDEN" % [Shop.total(shop.trunk), shop.capacity()])
 	if shop.opened and shop.is_closed() and queue.is_empty() and not closed_shown:
 		closed_shown = true
-		$HUD.toast("FEIERABEND! [E] EINKAUFEN FÜR MORGEN", 0)
+		$HUD.toast("FEIERABEND! [F] TAG BEENDEN · [E] EINKAUFEN FÜR MORGEN", 0)
