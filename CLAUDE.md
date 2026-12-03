@@ -15,11 +15,12 @@ Konzept: `docs/superpowers/specs/2026-11-29-headshop-tycoon-design.md` – **nur
 - Grafik-Probe (02.12.2026) als gut bewertet.
 - Inhaltskatalog Abschnitt 1 als Entwurf in `game/data/catalog_s1.json` (User hat ihn grob abgenickt, Feinschliff jederzeit).
 - Balancing (03.12.): `tools/balance_sim.py` + Annahmen in `game/data/balance_s1.json`. Kiosk jetzt 500 € / 350 Verkäufe (statt 1500/300), 5 Kunden/Std., 80 Verkäufe pro Skill-Level → Kiosk im Median an Tag 10 (9–11).
+- Verkaufen (03.12.): Hauptszene jetzt `scenes/stand.tscn` (`stand.gd`, Logik in `core/shop.gd`, Daten `data/stand_s1.json`). Spieler steht hinterm Tisch, Platzhalter-Kunden (Kapseln) stellen sich an, Linksklick auf passende Ware = verkaufen; Tag 10–18 Uhr in 5 Min., Startware vom Startgeld bezahlt.
 
 ## Schritte (je Schritt ein neuer Chat; erledigte abhaken, Stand oben kurz nachtragen)
 - [x] 1. Inhaltskatalog Abschnitt 1 → `game/data/catalog_s1.json`
 - [x] 2. Balancing-Modell: Python-Sim liest den Katalog, prüft Kiosk an Tag 8–10, Zahlen ggf. anpassen
-- [ ] 3. Kern: Verkaufen + Kunden am Stand (Godot, liest Katalog)
+- [x] 3. Kern: Verkaufen + Kunden am Stand (Godot, liest Katalog)
 - [ ] 4. Kern: Einkaufsfahrt mit der Karre + Lager/Kofferraum
 - [ ] 5. Kern: Tagesende + witzige Tagesabrechnung
 - [ ] 6. Kern: Upgrades + Skills
@@ -30,10 +31,11 @@ Konzept: `docs/superpowers/specs/2026-11-29-headshop-tycoon-design.md` – **nur
 ## Aufbau
 - `tools/setup.sh` – einmal pro neuem Container (bpy, Pillow, Godot nach `tools/bin/`, Vulkan-Treiber, Font).
 - `art/` – Blender-Python-Pipeline: `pipeline/` (palette, geo, wear, bake), `labels/make_labels.py`, `models/*.py`, `build_all.py --only goods|car|stand|lot|<name>` → `.glb` in `game/assets/`.
-- `game/` – Godot-Projekt. Szene `scenes/probe.tscn`, Aufbau in `scripts/probe.gd` + `probe_builder.gd`, Layout in `data/probe_layout.json`. Zahlen gehören in Datendateien, nicht in Code.
+- `game/` – Godot-Projekt. Hauptszene `scenes/stand.tscn` (erbt Aufbau von `probe.gd`), Grafik-Probe `scenes/probe.tscn`, Aufbau in `scripts/probe.gd` + `probe_builder.gd`, Layout in `data/probe_layout.json`. Zahlen gehören in Datendateien, nicht in Code.
 - Koordinaten Blender (x,y,z) → Godot (x, z, -y).
 - Balancing: `python3 tools/balance_sim.py [--trace] [--check]` nach jeder Zahlenänderung laufen lassen.
 - Tests: `tools/test.sh` (pytest-Rauchtest + Godot-Tests in `game/tests/`).
 - Screenshots: `tools/shots.sh res://scenes/probe.tscn <outdir> res://data/probe_layout.json`.
-- Windows-Build: GitHub Action bei Push nach `game/**` → Release https://github.com/hechtling/One80/releases/tag/probe-latest
+- Preisschilder: `cd art && python3 build_all.py --only prices` (Probe- + Stand-Preise).
+- Windows-Build: GitHub Action bei Push nach `game/**` (Branch claude/superpowers-… oder `ccr-*`) → Release https://github.com/hechtling/One80/releases/tag/probe-latest
 - `one80/` – altes, geparktes Projekt, nicht anfassen.

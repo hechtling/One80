@@ -2,7 +2,7 @@ name: Grafik-Probe Windows-Build
 
 on:
   push:
-    branches: ["claude/superpowers-headshop-tycoon-1ywq1x"]
+    branches: ["claude/superpowers-headshop-tycoon-1ywq1x", "ccr-*"]
     paths: ["game/**", ".github/workflows/probe-windows.yml"]
     tags: ["probe-*"]
   workflow_dispatch:
@@ -59,6 +59,7 @@ jobs:
           files: kofferraum-probe-windows.zip
           name: Kofferraum-Probe (neuester Stand)
           body: |
-            Grafik-Probe zum Anspielen am PC.
+            Neuester Spielstand zum Anspielen am PC.
             ZIP entpacken, Kofferraum-Probe.exe starten.
-            WASD laufen, Maus schauen, F3 = FPS, Esc = Maus frei / nochmal Esc = beenden.
+            WASD laufen, Maus schauen, Linksklick auf Ware = dem Kunden geben,
+            F3 = FPS, Esc = Maus frei / nochmal Esc = beenden.

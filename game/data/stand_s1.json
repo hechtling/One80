@@ -1,0 +1,39 @@
+{
+  "_info": "Verkaufsstand Tag 1 (Schritt 3). Startware wird vom Startgeld bezahlt (Einkaufsfahrt kommt in Schritt 4). Positionen in Godot-Koordinaten.",
+  "day_seconds": 300,
+  "seller_pos": [-2.75, 0.02, 0.35],
+  "customer_spot": [-4.4, 0.0, 0.0],
+  "queue_dir": [-0.55, 0.0, 0.45],
+  "max_queue": 4,
+  "spawn_points": [[-8.6, 0.0, -4.2], [-8.6, 0.0, 4.2]],
+  "walk_speed": 1.3,
+  "reach_m": 3.2,
+  "start_goods": [
+    { "slot": "slot_table_00", "product": "tips",    "tier": "ranzig", "model": "filtertips_0", "count": 12 },
+    { "slot": "slot_table_01", "product": "papers",  "tier": "ranzig", "model": "longpapers_0", "count": 24 },
+    { "slot": "slot_table_02", "product": "papers",  "tier": "ranzig", "model": "longpapers_1", "count": 24 },
+    { "slot": "slot_table_03", "product": "lighter", "tier": "ranzig", "model": "lighter_0",    "count": 18 },
+    { "slot": "slot_table_04", "product": "lighter", "tier": "ranzig", "model": "lighter_1",    "count": 18 },
+    { "slot": "slot_table_05", "product": "tips",    "tier": "ranzig", "model": "filtertips_1", "count": 12 },
+    { "slot": "slot_table_08", "product": "grinder", "tier": "ranzig", "model": "grinder_0",    "count": 6 },
+    { "slot": "slot_table_09", "product": "grinder", "tier": "ranzig", "model": "grinder_1",    "count": 6 }
+  ],
+  "looks": {
+    "kiffer":      { "body": [0.36, 0.48, 0.25], "head": [0.85, 0.68, 0.55], "height": 1.0 },
+    "student":     { "body": [0.20, 0.32, 0.55], "head": [0.92, 0.76, 0.62], "height": 1.03 },
+    "bauarbeiter": { "body": [0.95, 0.55, 0.10], "head": [0.80, 0.60, 0.48], "height": 1.08 },
+    "party":       { "body": [0.80, 0.20, 0.55], "head": [0.95, 0.80, 0.68], "height": 0.98 },
+    "hippie":      { "body": [0.62, 0.42, 0.70], "head": [0.88, 0.70, 0.58], "height": 0.96 }
+  },
+  "lines": {
+    "thanks": ["DANKE, DIGGA!", "LÄUFT.", "STABIL.", "BIS MORGEN!", "SEHR NICE."],
+    "empty":  ["NIX DA? SCHADE.", "ECHT JETZT? KEINE {p}?", "DANN HALT NICHT."],
+    "tier":   ["SO EINEN RAMSCH? NEE.", "HAST DU NIX ORDENTLICHES?"],
+    "angry":  ["ZU LANGSAM, ALTER.", "ICH WART NICHT EWIG.", "PENNST DU?"],
+    "wrong":  "DER WILL {p}, KEINE {q}!"
+  },
+  "shots": [
+    { "name": "verkaeufer", "pos": [-2.75, 1.65, 0.35], "look_at": [-4.4, 1.0, 0.0] },
+    { "name": "totale", "pos": [-7.2, 2.6, 3.4], "look_at": [-3.4, 0.8, 0.0] }
+  ]
+}

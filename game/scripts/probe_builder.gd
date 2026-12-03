@@ -21,10 +21,10 @@ static func _aabb(node: Node) -> AABB:
 		first = false
 	return box
 
-static func build(root: Node3D, layout: Dictionary, slots_parent: Node) -> void:
+static func build(root: Node3D, goods: Array, slots_parent: Node) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 42
-	for g in layout["goods"]:
+	for g in goods:
 		var slot: Node3D = slots_parent.find_child(g["slot"], true, false)
 		if slot == null:
 			push_error("Slot fehlt: " + g["slot"])
@@ -32,6 +32,9 @@ static func build(root: Node3D, layout: Dictionary, slots_parent: Node) -> void:
 		var stack := Node3D.new()
 		stack.name = "%s_%s" % [g["slot"], g["model"]]
 		stack.add_to_group("goods_stack")
+		for k in ["product", "tier"]:
+			if g.has(k):
+				stack.set_meta(k, g[k])
 		root.add_child(stack)
 		stack.global_position = slot.global_position
 		var scene: PackedScene = load("res://assets/goods/%s.glb" % g["model"])
@@ -54,7 +57,18 @@ static func build(root: Node3D, layout: Dictionary, slots_parent: Node) -> void:
 			# Leserichtung (lokal +X) zeigt zur rechten Hand des Spielers (+Z)
 			item.rotation.y = -PI / 2 + rng.randf_range(-0.08, 0.08)
 			stack.add_child(item)
-		var tag: Node3D = load(price_path(g["price"])).instantiate()
+		var tag: Node3D
+		if ResourceLoader.exists(price_path(g["price"])):
+			tag = load(price_path(g["price"])).instantiate()
+		else:  # Notloesung, bis das Schild gebacken ist
+			var l := Label3D.new()
+			l.text = g["price"]
+			l.font_size = 40
+			l.pixel_size = 0.0012
+			l.modulate = Color(0.1, 0.1, 0.1)
+			l.outline_size = 0
+			l.position.y = 0.03
+			tag = l
 		tag.name = "PriceTag"
 		stack.add_child(tag)
 		tag.scale = Vector3.ONE * TAG_SCALE

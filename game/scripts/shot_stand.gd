@@ -1,0 +1,31 @@
+extends SceneTree
+## Screenshot Verkaufsstand mit Schlange. Aufruf: godot --path game -s res://scripts/shot_stand.gd -- <ausgabeordner>
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _run() -> void:
+	var out: String = OS.get_cmdline_user_args()[0]
+	var scene: Node = load("res://scenes/stand.tscn").instantiate()
+	root.add_child(scene)
+	scene.spawn_in = INF
+	for i in 3:
+		var c: Customer = scene.spawn_customer()
+		c.position = scene._spot(i)
+	for _i in 40:
+		await process_frame
+	for shot in scene.cfg["shots"]:
+		var cam: Camera3D = scene.get_node("Player/Head/Camera3D")
+		if shot["name"] != "verkaeufer":
+			cam = Camera3D.new()
+			root.add_child(cam)
+			var p: Array = shot["pos"]
+			var t: Array = shot["look_at"]
+			cam.position = Vector3(p[0], p[1], p[2])
+			cam.look_at(Vector3(t[0], t[1], t[2]))
+			cam.make_current()
+		for _i in 20:
+			await process_frame
+		root.get_texture().get_image().save_png(out.path_join(String(shot["name"]) + ".png"))
+		print("SHOT ", shot["name"])
+	quit(0)

@@ -133,7 +133,20 @@ def layout_prices() -> list[str]:
     if not p.exists():
         from models.price_tag import PRICES
         return PRICES
-    return sorted({g["price"] for g in json.loads(p.read_text())["goods"]})
+    tags = {g["price"] for g in json.loads(p.read_text())["goods"]}
+    return sorted(tags | set(stand_prices()))
+
+
+def stand_prices() -> list[str]:
+    """Preisschilder fuer den Verkaufsstand: Verkaufspreis laut Katalog, wie stand.gd price_tag()."""
+    d = ROOT / "game/data"
+    cat = json.loads((d / "catalog_s1.json").read_text())
+    prods = {p["id"]: p for p in cat["products"]}
+    out = []
+    for g in json.loads((d / "stand_s1.json").read_text())["start_goods"]:
+        v = prods[g["product"]]["tiers"][g["tier"]]["sell"]
+        out.append(f"{int(v)} €" if v == int(v) else f"{v:.2f} €".replace(".", ","))
+    return out
 
 
 def contact_sheet(paths, out: pathlib.Path, cols: int = 4) -> None:
@@ -155,6 +168,8 @@ def main():
         pv = build_goods()
         build_prices(layout_prices())
         contact_sheet(pv, ART / "previews" / "goods_sheet.png", cols=3)
+    if a.only == "prices":
+        build_prices(layout_prices())
     if a.only in ("all",) or a.only in GROUPS:
         for g in (GROUPS if a.only == "all" else [a.only]):
             build_group(g)

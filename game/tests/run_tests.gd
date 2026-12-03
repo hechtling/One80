@@ -2,7 +2,7 @@ extends SceneTree
 ## Mini-Testrunner: jede Methode test_* in den Testdateien wird ausgefuehrt.
 ## Aufruf: godot --headless --path game -s res://tests/run_tests.gd  (Exit 0 = gruen)
 
-const SUITES := ["res://tests/test_core.gd", "res://tests/test_probe.gd"]
+const SUITES := ["res://tests/test_core.gd", "res://tests/test_probe.gd", "res://tests/test_shop.gd", "res://tests/test_stand.gd"]
 
 func _initialize() -> void:
 	call_deferred("_run")

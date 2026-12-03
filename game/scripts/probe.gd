@@ -4,9 +4,10 @@ extends Node3D
 const LAYOUT := "res://data/probe_layout.json"
 const WARM := Color(1.0, 0.72, 0.42)
 
+var env_nodes := {}
+
 func _ready() -> void:
-	var layout: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(LAYOUT))
-	var env_nodes := {}
+	var layout := _load_layout()
 	for n in ["lot", "car", "stand"]:
 		var inst: Node3D = load("res://assets/env/%s.glb" % n).instantiate()
 		inst.name = n
@@ -17,7 +18,17 @@ func _ready() -> void:
 	_lights(env_nodes["lot"])
 	_environment()
 	_reflections()
-	ProbeBuilder.build(self, layout, env_nodes["stand"])
+	ProbeBuilder.build(self, _goods(layout), env_nodes["stand"])
+	_setup_hud(layout)
+
+## Ueberschreibbar (stand.gd): Layout laden, Ware liefern, Anzeige einrichten.
+func _load_layout() -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string(LAYOUT))
+
+func _goods(layout: Dictionary) -> Array:
+	return layout["goods"]
+
+func _setup_hud(layout: Dictionary) -> void:
 	$HUD.setup(layout)
 
 func _style_puddles(lot: Node) -> void:
