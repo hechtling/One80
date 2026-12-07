@@ -1,0 +1,18 @@
+{
+  "name": "falt-app",
+  "version": "0.1.0",
+  "description": "Falt-App – Origami entwerfen, prüfen und in 3D falten",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.4.0",
+    "@capacitor/cli": "^7.4.0",
+    "@capacitor/core": "^7.4.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5"
+  }
+}
