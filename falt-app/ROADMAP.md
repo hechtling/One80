@@ -2,12 +2,13 @@
 
 Ziel: Android-Tablet-App, die Origami-Modelle (Tiere) automatisch entwirft,
 das Crease Pattern (CP) erzeugt, prüft und in 3D faltet.
-Technik: PWA (offline, installierbar), später optional APK. Three.js (3D), rabbit-ear (Geometrie), FOLD-Format.
+Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One80). Three.js (3D), rabbit-ear (Geometrie), FOLD-Format.
 
 ## M1 – Grundgerüst
-- PWA-Projekt in `falt-app/`, Querformat-Layout fürs Tablet, Touch-Gesten
+- Web-App in `falt-app/`, Querformat-Layout fürs Tablet, Touch-Gesten
+- APK-Build per GitHub Actions + Capacitor (Vorlage: `one80/.github/workflows/build-apk.yml`)
 - Datenmodell auf Basis FOLD (Punkte, Kanten, Berg/Tal)
-- **Fertig wenn:** App installierbar, leere Arbeitsfläche + 3D-Ansicht
+- **Fertig wenn:** APK auf dem Tablet installierbar, leere Arbeitsfläche + 3D-Ansicht
 
 ## M2 – Faltsimulator
 - CP laden (FOLD/SVG) und in 3D falten, Regler 0–100 %, Drehen/Zoomen
@@ -37,4 +38,4 @@ Technik: PWA (offline, installierbar), später optional APK. Three.js (3D), rabb
 
 ## Später (optional)
 - Foto → Strichfigur-Vorschlag
-- Bessere Generatoren (mehr Spitzen, Effizienz), APK-Build
+- Bessere Generatoren (mehr Spitzen, Effizienz)
