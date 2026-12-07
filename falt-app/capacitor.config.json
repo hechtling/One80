@@ -1,0 +1,7 @@
+{
+  "appId": "de.faltapp.app",
+  "appName": "Falt-App",
+  "webDir": "www",
+  "backgroundColor": "#17202a",
+  "android": { "allowMixedContent": false }
+}
