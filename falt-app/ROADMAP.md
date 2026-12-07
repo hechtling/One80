@@ -2,17 +2,20 @@
 
 Ziel: Android-Tablet-App, die Origami-Modelle (Tiere) automatisch entwirft,
 das Crease Pattern (CP) erzeugt, prüft und in 3D faltet.
-Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One80). Three.js (3D), rabbit-ear (Geometrie), FOLD-Format.
+Stand: M1 + M2 umgesetzt (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
 
-## M1 – Grundgerüst
-- Web-App in `falt-app/`, Querformat-Layout fürs Tablet, Touch-Gesten
-- APK-Build per GitHub Actions + Capacitor (Vorlage: `one80/.github/workflows/build-apk.yml`)
-- Datenmodell auf Basis FOLD (Punkte, Kanten, Berg/Tal)
+Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One80). Three.js (3D, in `vendor/`), FOLD-Format. Geometrie bisher eigener Code (rabbit-ear erst bei Bedarf).
+
+## M1 – Grundgerüst ✅
+- [x] Web-App in `falt-app/`, Querformat-Layout fürs Tablet, Touch-Gesten
+- [x] APK-Build per GitHub Actions + Capacitor (`.github/workflows/build-falt-apk.yml`, Release-Tag `falt-apk`)
+- [x] Datenmodell auf Basis FOLD (Punkte, Kanten, Berg/Tal) – `js/fold.js`
 - **Fertig wenn:** APK auf dem Tablet installierbar, leere Arbeitsfläche + 3D-Ansicht
 
-## M2 – Faltsimulator
-- CP laden (FOLD/SVG) und in 3D falten, Regler 0–100 %, Drehen/Zoomen
-- Feder-Modell wie Origami Simulator, flüssig auf dem Tablet
+## M2 – Faltsimulator ✅
+- [x] CP laden (FOLD/SVG) und in 3D falten, Regler 0–100 %, Drehen/Zoomen
+- [x] Feder-Modell wie Origami Simulator, flüssig auf dem Tablet – `js/sim.js` (Zeitbudget je Bild)
+- Test: `npm test` (Vogelbasis faltet bei 100 % mit <1 % Dehnung)
 - **Fertig wenn:** klassischer Kranich-CP faltet sich korrekt zur Vogelbasis
 
 ## M3 – Faltbarkeits-Prüfung
