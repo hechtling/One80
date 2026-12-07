@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#17202a">
+  <title>Falt-App</title>
+  <link rel="stylesheet" href="css/app.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js" } }
+  </script>
+</head>
+<body>
+  <header class="bar">
+    <span class="logo">Falt-App</span>
+    <button data-act="new">Neu</button>
+    <button data-act="bird">Kranich-Basis</button>
+    <button data-act="open">Öffnen…</button>
+    <button data-act="save">FOLD speichern</button>
+    <button data-act="print">Drucken…</button>
+    <button data-act="coll">Sammlung</button>
+    <input id="file" type="file" accept=".fold,.json,.svg,.falt,application/json,image/svg+xml" hidden>
+    <span id="title" class="title"></span>
+  </header>
+  <main>
+    <section class="pane" id="cp-pane">
+      <div class="pane-head">
+        <button class="small tab on" data-mode="cp">Muster</button>
+        <button class="small tab" data-mode="tree">Körperbau</button>
+        <small id="cp-info" class="cp-only"></small>
+      </div>
+      <div id="check-info" class="cp-only"></div>
+      <svg id="cp" class="cp-only" xmlns="http://www.w3.org/2000/svg"></svg>
+      <svg id="tree" class="tree-only" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div id="tree-ctl" class="tree-only">
+        <div class="row">
+          <select id="tree-tpl"></select>
+          <button class="small" data-act="photo">Foto…</button>
+          <button class="small" data-act="photoOff">Foto weg</button>
+          <button class="small" data-act="treeSave">Als Datei</button>
+        </div>
+        <div id="tree-params"></div>
+        <div id="photo-ctl" class="row">
+          <label>Foto-Größe <input id="photo-w" type="range" min="0.2" max="6" step="0.05"></label>
+          <label>Deckkraft <input id="photo-o" type="range" min="0.1" max="1" step="0.05"></label>
+        </div>
+        <div class="row">
+          <button class="small" data-act="generate">Muster erzeugen</button>
+          <label><input id="gen-square" type="checkbox" checked> Quadrat</label>
+        </div>
+        <small id="tree-info"></small>
+        <small id="gen-info"></small>
+      </div>
+      <input id="photo-file" type="file" accept="image/*" hidden>
+      <div class="legend cp-only"><i class="m"></i>Berg <i class="v"></i>Tal <i class="b"></i>Rand</div>
+    </section>
+    <section class="pane" id="v3-pane">
+      <div class="pane-head">3D <small id="sim-info"></small>
+        <button class="small" data-act="view">Ansicht zurücksetzen</button>
+      </div>
+      <div id="v3"></div>
+      <div class="fold-ctl">
+        <label for="pct">Faltung</label>
+        <input id="pct" type="range" min="0" max="100" value="0" step="1">
+        <output id="pct-out">0 %</output>
+        <button class="small" data-act="flat">Flach</button>
+        <button class="small" data-act="full">100 %</button>
+      </div>
+    </section>
+  </main>
+  <div id="print-sheet" class="sheet" hidden>
+    <div class="sheet-box">
+      <div class="sheet-head"><b>Muster drucken</b><button class="small" data-close>Schließen</button></div>
+      <div class="row"><label>Titel <input id="pr-title" type="text"></label></div>
+      <div class="row">
+        <label>Seite <select id="pr-page"><option>A4</option><option>A3</option><option>Letter</option></select></label>
+        <label>Papier (längere Seite) <select id="pr-size">
+          <option value="">Seite füllen</option><option value="15">15 cm</option><option value="20">20 cm</option>
+          <option value="25">25 cm</option><option value="35">35 cm</option></select></label>
+      </div>
+      <img id="pr-prev" alt="Vorschau">
+      <small id="pr-info"></small>
+      <div class="row"><button data-act="pdf">PDF</button><button data-act="svg">SVG</button></div>
+    </div>
+  </div>
+  <div id="coll-sheet" class="sheet" hidden>
+    <div class="sheet-box">
+      <div class="sheet-head"><b>Sammlung</b><button class="small" data-close>Schließen</button></div>
+      <div class="row">
+        <input id="coll-name" type="text" placeholder="Name des Modells">
+        <button data-act="collSave">Speichern</button>
+        <button data-act="collUpdate" id="coll-update" hidden>Überschreiben</button>
+      </div>
+      <div class="row">
+        <button class="small" data-act="collExport">Alle exportieren</button>
+        <button class="small" data-act="collImport">Importieren…</button>
+        <small id="coll-info"></small>
+      </div>
+      <ul id="coll-list"></ul>
+    </div>
+  </div>
+  <input id="coll-file" type="file" accept=".faltsammlung,.json,application/json" hidden>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
