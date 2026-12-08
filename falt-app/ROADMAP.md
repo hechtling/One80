@@ -2,7 +2,7 @@
 
 Ziel: Android-Tablet-App, die Origami-Modelle (Tiere) automatisch entwirft,
 das Crease Pattern (CP) erzeugt, prüft und in 3D faltet.
-Stand: M1–M7 umgesetzt, M5 mit allgemeinem Generator nach der Baum-Methode (M5b), Ausformen auch für Baum-Methode-CPs (A2) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
+Stand: M1–M7 umgesetzt, M5 mit allgemeinem Generator nach der Baum-Methode (M5b), Ausformen auch für Baum-Methode-CPs (A2), gerader Körper (A2b) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
 
 Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One80). Three.js (3D, in `vendor/`), FOLD-Format. Geometrie bisher eigener Code (rabbit-ear erst bei Bedarf).
 
@@ -23,6 +23,7 @@ Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One
 - [x] Kranich-Vorlage korrigiert (eine Diagonale flach, sonst Maekawa-Fehler in der Mitte); faltet jetzt ganz flach
 - Test: `test/check.test.js` (Wasserbombe/Vogelbasis gültig; Maekawa-, Kawasaki-, Groß-klein-groß-Fehler erkannt)
 - Grenzen: nur lokal je Knoten, keine globale Schichtung
+- Kawasaki-Toleranz: 1e-6 rad je Falte plus Lagegenauigkeit 1e-7 (relativ zur Papiergröße) je Kante, also mehr Spielraum bei sehr kurzen Kanten (A2b; vorher scheiterten ausgeformte CPs an 0,0002° Rundungsfehler)
 - **Fertig wenn:** bekannte gültige/ungültige CPs richtig erkannt
 
 ## M4 – Körperbau-Editor (Baum) ✅
@@ -41,7 +42,7 @@ Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One
 
 ### M5b – Allgemeiner Generator nach der Baum-Methode ✅ (`js/treemaker.js`, Standard in der Oberfläche)
 - [x] Schritt 1: Baum → Pfadlängen zwischen allen Knoten, Klappen = Blatt bis Verzweigung (Ohren eigene Klappen)
-- [x] Schritt 2: Packing: alle Blätter in Baumreihenfolge (DFS) auf dem Papierrand (`packBoundary`, Soft-Min auf dem Randparameter, Ecken bevorzugt). Danach Ketten-Layout (`chainSolve`): Nachbarn auf derselben Seite sind exakt aktiv, Schlupf nur an den Ecken. Freie Ecken/Seiten bekommen Rand-Stubs (zu beiden Nachbarn aktiv, Ansatz nie innerhalb einer Klappe). Grober Maßstab-Scan + Koordinatensuche + Bisektion; schließt eine Seite fast genau, wird der Maßstab exakt gemacht (keine Mini-Stubs). Mehrere Kandidaten, der größte Maßstab gewinnt. Zufall deterministisch (gleich in Node und Browser).
+- [x] Schritt 2: Packing: alle Blätter in Baumreihenfolge (DFS) auf dem Papierrand (`packBoundary`, Soft-Min auf dem Randparameter, Ecken bevorzugt). Danach Ketten-Layout (`chainSolve`): Nachbarn auf derselben Seite sind exakt aktiv, Schlupf nur an den Ecken. Freie Ecken/Seiten bekommen Rand-Stubs (Ansatz nie innerhalb einer Klappe, bevorzugt nur an Verzweigungsknoten, siehe A2b). Grober Maßstab-Scan + Koordinatensuche + Bisektion; schließt eine Seite fast genau, wird der Maßstab exakt gemacht (keine Mini-Stubs). Mehrere Kandidaten, der größte Maßstab gewinnt. Zufall deterministisch (gleich in Node und Browser).
 - [x] Schritt 3: aktive Pfade = Polygonseiten; alle Höhenlinien der Grundform sind offen
 - [x] Schritt 4: Universal-Molekül nach Lang: Polygon gleichmäßig einrücken (Ecken auf Winkelhalbierenden = Grate), wird ein Paar aktiv → Gusset teilt das Polygon (gleichzeitiges Schrumpfen einer Seite hat Vorrang). Scharniere = Höhenlinien je Seitenfläche. Kollineare Teilstücke werden zusammengefasst (weniger Mini-Kanten, Simulation 3–8× schneller).
 - [x] Berg/Tal aus der Schichtung (Euler-Tour des flach gefalteten Baums): Grate Tal, Scharniere Berg außer an der „Rückseite“ je Knoten; Grate jenseits des Medians folgen dem Scharnier. Gussets weich. Passt es lokal nicht, werden erst die weichen Falten freigegeben, zuletzt Suche (Propagation + Höhenlinien-Ringe). In allen Tests reicht Stufe 0 (feste Zuordnung).
@@ -51,10 +52,10 @@ Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One
 - Test: `test/treemaker.test.js` (Packing, Sterne) und `test/generate.test.js` (Vierbeiner, Vogel, Insekt, Zufallsbaum: Abstände, CP gültig, Dehnung < 2 %, Klappenlängen in der Grundform ±5 %). Zusätzlich lokal geprüft: 140 Zufallsbäume/zufällige Vorlagen-Parameter alle gültig.
 - Grenzen:
   - Alle Blätter liegen am Rand (keine Mittelklappen) → Maßstab kleiner als optimal (Vierbeiner 0,34, Vogel 0,35, Insekt 0,26 der Papierbreite je Baumlänge)
-  - Ungenutzter Papierrest wird zu Zusatzklappen (Stubs), die man einfalten muss
+  - Ungenutzter Papierrest wird zu Zusatzklappen (Stubs), die man einfalten muss; mit A2b manchmal eine Zusatzklappe mehr (Ecken-Stub + Lücken-Stub am selben Knoten)
   - Die Feder-Simulation kann je nach Faltablauf (Regler-Tempo) im falschen lokalen Minimum landen (sichtbar als Dehnung); dann mit „Flach“ zurück und in anderem Tempo falten. Der CP selbst ist gültig.
   - Ausformen: M7 für das einfache Layout, A2 für Baum-Methode-CPs
-  - Rechenzeit 0,2–0,6 s je Muster (Insekt am längsten)
+  - Rechenzeit 0,2–0,8 s je Muster (Insekt am längsten; A2b rechnet die Rand-Kette zweimal)
 
 - **Fertig wenn:** jeder Baum (Vierbeiner, Vogel, Insekt, freie Bäume) ergibt einen gültigen CP, der sich zur Grundform mit richtigen Klappenlängen faltet ✅
 
@@ -77,9 +78,9 @@ Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One
 - **Fertig wenn:** aus der Grundform entsteht ein erkennbares Tier in 3D
 
 ## Übergabe
-- **Letzter Stand:** Branch `ccr-84e677be-ofanwz` (A2: Ausformen für Baum-Methode-CPs). Neue Sitzung: diesen Branch holen (`git fetch origin <branch> && git merge FETCH_HEAD`), dann weiter mit der ersten offenen Aufgabe unten.
+- **Letzter Stand:** Branch `claude/skill-roadmap-task-p8dwhk` (A2b: gerader Körper, Zusatzklappen an Verzweigungsknoten). Neue Sitzung: diesen Branch holen (`git fetch origin <branch> && git merge FETCH_HEAD`), dann weiter mit der ersten offenen Aufgabe unten.
 - Arbeitsweise: Skill `.claude/skills/weiter/SKILL.md` (Befehl `/weiter`)
-- Tests: `cd falt-app && npm test` (≈ 45 s, alle müssen grün sein)
+- Tests: `cd falt-app && npm test` (≈ 40 s, alle müssen grün sein)
 
 ## Nächste Aufgaben
 Reihenfolge = Priorität. 👤 = nur am Tablet/von Hand möglich (überspringen, nur erinnern).
@@ -89,9 +90,15 @@ Reihenfolge = Priorität. 👤 = nur am Tablet/von Hand möglich (überspringen,
   - Starrkörper wie M7: flache Grundform per Spiegelung (Spannbaum über lange Kanten, genauer), jede Fläche über die Molekül-Seitenflächen einem Baumpunkt → Klappe/Körper zugeordnet. Rolle aus dem Namen (Bein, Kopf/Schnabel, Schwanz, Hinterleib, Flügel, Ohr/Fühler, Zusatzklappe; freie Bäume: Beine). 3 Schritte: 1. Verdünnen (Ziehharmonika über alle Lagen auf Streifenhöhe w, ≤ 9 Falten) 2. Ausrichten (Umstülpen je Klappe; Vierbeiner-Hals: erst Kopf/Ohren am Halsende umstülpen, dann ganzen Hals nach vorn oben) 3. Spreizen (links/rechts aus der Ebene). Neue Falten im CP, Berg/Tal aus der Drehrichtung, Kamera passt sich an
   - Test: `test/shapetree.test.js` (Vierbeiner/Vogel/Insekt: erweiterter CP gültig, keine Dehnung in allen Zwischenlagen, Beine unten + richtige Seite, Flügel/Fühler oben, Kopf vorn oben, Schwanz hinten, Vierbeiner-Kopf höchster Punkt; 12 Zufallsbäume/-parameter gültig + starr). Lokal: 118/120 Zufallsfälle alle Richtungen ok (Rest: Klappen < 0,01 zu kurz zum Umstülpen, bleiben liegen)
   - Nebenbei: `check.js` Groß-klein-groß vergleicht Sektoren mit 1e-5 rad Toleranz (gleich große Sektoren waren durch Rechenrauschen „strikt kleiner“)
-  - Grenzen: In der Grundform zeigen an jedem Verzweigungsknoten alle Äste in dieselbe Richtung ⇒ Körper mit Zusatzklappen-Ansätzen (Vierbeiner) bzw. Bein-Ansätzen (Insekt) liegt im Zickzack, das Tier wird kürzer als der Baum. Umstülpen als Drehung animiert, Lagenreihenfolge/Durchdringung nicht modelliert; Zusatzklappen bleiben längs des Körpers. Erweiterter CP hat 250–480 Punkte ⇒ Feder-Simulation nach „Grundform“ langsam (faltet aber, Vogel 0,04 % Dehnung nach ~30 s im Test)
-- [ ] **A2b Körper gestreckt:** Zickzack-Körper vermeiden – im Generator Zusatzklappen nicht auf der Körperachse ansetzen (an Knoten statt „Ansatz“ mitten auf Hüfte–Schulter) oder beim Ausformen den Körper per Umstülpen strecken.
-  - Fertig wenn: Vierbeiner Hüfte–Schulter im ausgeformten Modell ≥ 80 % der Baumlänge × Maßstab, alle A2-Tests grün
+  - Grenzen: In der Grundform zeigen an jedem Verzweigungsknoten alle Äste in dieselbe Richtung ⇒ Bein-Ansätze (Insekt, Teil der Vorlage) liegen im Zickzack; Zusatzklappen-Ansätze auf dem Körper vermeidet jetzt A2b. Umstülpen als Drehung animiert, Lagenreihenfolge/Durchdringung nicht modelliert; Zusatzklappen bleiben längs des Körpers. Erweiterter CP hat 250–480 Punkte ⇒ Feder-Simulation nach „Grundform“ langsam (faltet aber, Vogel 0,04 % Dehnung nach ~30 s im Test)
+- [x] **A2b Körper gestreckt** – im Generator: Zusatzklappen setzen nur an Verzweigungsknoten an (`nodeStubs`), nicht mehr über „Ansatz“-Knoten mitten auf Hüfte–Schulter
+  - Seiten-Stubs: Ansatz nur an Knoten mit Grad ≥ 3. Ecken-Stubs: am nächsten solchen Knoten, nur zu einem Nachbarn aktiv; die Lücke zum anderen schließt ein zweiter Stub am selben Knoten. Rand-Kette wird mit und ohne diese Regel gelöst, frei nur bei > 12 % mehr Maßstab (`nodeStubLoss`); scheitert alles, Rückfall auf freie Ansätze. Vierbeiner-Standard: Maßstab 0,340 (vorher 0,339), Körper 100 % statt 45 %.
+  - Nebenbei: Ausformen bestimmt „vorn“ über den Knoten, an dem der Kopf-Ast am Körper hängt (langer Hals lag sonst verkehrt herum); bei ungültigem erweitertem CP neuer Versuch mit anderer Streifenhöhe; Kawasaki-Toleranz berücksichtigt kurze Kanten (siehe M3). `nodePos()` liefert die 3D-Lage eines Baumknotens.
+  - Test: `test/shapetree.test.js` (Standard-Vierbeiner ohne Körper-Ansatz; 10 Parametersätze: Hüfte–Schulter ≥ 80 % und Schulter vorn, CP gültig). Lokal: 160 zufällige Vierbeiner alle ≥ 80 %; 120 Zufallsfälle (alle Vorlagen + freie Bäume) alt → neu: Fehler 1 → 0, alle Richtungen ok 73 → 91, Ø Maßstab 0,318 → 0,321.
+  - Grenzen: Kostet die Knoten-Regel > 12 % Maßstab, bleibt ein Ansatz auf dem Körper (in den Stichproben trotzdem ≥ 97 % Körperlänge, Ansatz dann nahe der Hüfte). Insekt: Bein-Ansätze gehören zur Vorlage und liegen weiter im Zickzack.
+- [ ] **A2c Ausformen-Richtungen bei Extremwerten:** Bei zufälligen Vogel-/Insekt-Parametern zeigen einzelne Spitzen falsch (lokal 107/120 Fälle ok mit Schwelle 30 % der Klappenlänge: kurze Beine nicht nach unten, Flügel nicht hoch genug, vereinzelt Kopf/Schwanz). Ursachen je Fall ansehen (zu kurz zum Umstülpen, Klappe in falschem Ast).
+  - Messen: `node tools/stichprobe.mjs` (listet jeden falschen Fall mit Parametern; Stand: 107/120, Gründe Bein unten 14, Flügel oben 6, Kopf 2, Schwanz 1)
+  - Fertig wenn: Stichprobe ≥ 115/120 mit allen Richtungen ok, alle Tests grün
 - [ ] **A3 Faltsimulation am Regler robust:** Dehnung beim Falten überwachen; landet die Simulation im falschen Minimum, automatisch mit anderem Ablauf neu (wie `foldFlat`) oder Grundform aus A2 als Ziel nutzen.
   - Fertig wenn: alle Vorlagen + 10 Zufallsbäume bei schnellem und langsamem Regler < 2 % Dehnung
 - [ ] **A4 Spitzen im Inneren (bessere Effizienz):** Packing erlaubt innere Blätter (nicht nur Rand), Einrücken für Polygone mit inneren Spitzen; weniger Zusatzklappen.
