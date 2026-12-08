@@ -6,6 +6,10 @@
 
 const TOL = 1e-6; // Radiant
 const TOL_SECTOR = 1e-5; // "strikt kleiner" erst ab 0,0006° (gleich große Sektoren sind sonst Rechenrauschen)
+// Lagegenauigkeit der Punkte (relativ zur Papiergröße; foldFromSegments legt Punkte erst ab 1e-6 zusammen).
+// Eine Kante der Länge L hat damit eine Richtungsunsicherheit von POS/L: bei sehr kurzen Kanten (z. B. wo
+// eine neue Falte beim Ausformen knapp an einem Knoten vorbeiläuft) wäre TOL allein strenger als die Daten.
+const POS = 1e-7;
 
 export function checkFoldability(fold) {
   const V = fold.vertices_coords, E = fold.edges_vertices, A = fold.edges_assignment;
@@ -17,11 +21,15 @@ export function checkFoldability(fold) {
     inc[a].push({ to: b, asg: A[i] }); inc[b].push({ to: a, asg: A[i] });
   });
 
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const [x, y] of V) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const pos = POS * (Math.max(x1 - x0, y1 - y0) || 1);
+
   const vertices = [];
   V.forEach((p, v) => {
     if (onBorder[v] || !inc[v].length) return;
     const rays = inc[v]
-      .map(r => ({ asg: r.asg, ang: Math.atan2(V[r.to][1] - p[1], V[r.to][0] - p[0]) }))
+      .map(r => ({ asg: r.asg, ang: Math.atan2(V[r.to][1] - p[1], V[r.to][0] - p[0]), len: Math.hypot(V[r.to][1] - p[1], V[r.to][0] - p[0]) }))
       .sort((x, y) => x.ang - y.ang);
     const n = rays.length;
     const sec = rays.map((r, i) => i < n - 1 ? rays[i + 1].ang - r.ang : rays[0].ang + 2 * Math.PI - r.ang);
@@ -35,7 +43,8 @@ export function checkFoldability(fold) {
     if (n % 2 === 0) {
       let alt = 0;
       sec.forEach((s, i) => { alt += i % 2 ? -s : s; });
-      if (Math.abs(alt) > TOL * n) errors.push(`Kawasaki: Winkelsummen weichen um ${deg(Math.abs(alt) / 2)}° von 180° ab`);
+      const tol = TOL * n + rays.reduce((t, r) => t + 2 * pos / r.len, 0);
+      if (Math.abs(alt) > tol) errors.push(`Kawasaki: Winkelsummen weichen um ${deg(Math.abs(alt) / 2)}° von 180° ab`);
     }
 
     if (!unknown && n >= 4) {
@@ -54,4 +63,4 @@ export function checkFoldability(fold) {
   return { ok: !bad.length, checked: vertices.length, bad, vertices };
 }
 
-function deg(r) { return +(r * 180 / Math.PI).toFixed(1); }
+function deg(r) { const d = r * 180 / Math.PI; return d >= 0.1 ? +d.toFixed(1) : +d.toPrecision(2); }

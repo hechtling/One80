@@ -42,7 +42,18 @@ function roleOf(name) {
 }
 
 // g: Ergebnis von treeMakerCP (fold, layout, faces). opts: { spread: Faktor für die Spreizung }
+// Treffen sich neue und alte Falten fast in einem Punkt, stimmt Kawasaki dort nur bis auf Rundungsfehler;
+// dann mit etwas anderer Streifenhöhe neu ausformen (die Linien liegen danach woanders).
 export function buildTreeShaping(g, opts = {}) {
+  let sh;
+  for (let k = 0; k < 6; k++) {
+    sh = shapeOnce(g, { ...opts, wScale: (opts.wScale ?? 1) * (1 - 0.017 * k) });
+    if (sh.check.ok) return sh;
+  }
+  return sh;
+}
+
+function shapeOnce(g, opts) {
   const base = g.fold, L = g.layout, { info, W, s } = L, D = info.dist;
   const V0 = base.vertices_coords;
   if (!g.faces?.length) throw new Error('Ausformen: Muster ohne Moleküldaten');
@@ -104,14 +115,6 @@ export function buildTreeShaping(g, opts = {}) {
     f.sigma = fc && fc.x < f.xTip ? 1 : -1; // Spitze liegt vorn (σ = +1) oder hinten
     f.xHub = f.xTip - f.sigma * s * f.length;
   }
-  // vorn = Seite von Kopf/Fühlern gegenüber Schwanz/Hinterleib
-  const mean = r => { const xs = flaps.filter(f => f.role === r || (r === 'head' && f.role === 'feeler')).map(f => f.xHub); return xs.length ? xs.reduce((a, b) => a + b) / xs.length : null; };
-  const xf = mean('head'), xb = mean('tail');
-  if (xf !== null && xb !== null && xf < xb) {
-    es = [-es[0], -es[1]];
-    for (const f of flaps) { f.xTip = -f.xTip; f.xHub = -f.xHub; f.sigma = -f.sigma; }
-    faceInfo.forEach(fi => { fi.x = -fi.x; });
-  }
   // Lage eines Baumknotens auf der Achse: von einer Spitze aus den Pfad entlang; in der Grundform kehrt
   // die Richtung an jedem Verzweigungsknoten um (alle Äste eines Knotens liegen auf derselben Seite)
   const realFlap = flaps.find(f => f.role !== 'stub') || flaps[0];
@@ -126,6 +129,22 @@ export function buildTreeShaping(g, opts = {}) {
     }
     return x;
   };
+  // vorn = Seite von Kopf/Fühlern gegenüber Schwanz/Hinterleib. Maßgeblich ist, wo der Kopf-Ast am Körper
+  // hängt (z. B. Schulter), nicht das Kopf-Scharnier: ein langer Hals liegt in der Grundform über dem Körper
+  // nach hinten, sein Ende kann hinter der Hüfte liegen.
+  const tailF = flaps.find(f => f.role === 'tail'), heads = flaps.filter(f => f.role === 'head' || f.role === 'feeler');
+  const anchor = f => {
+    const root = tailF.hub;
+    for (let v = info.prev[root][f.hub]; v >= 0 && v !== root; v = info.prev[root][v]) if (info.adj[v].length >= 3) return v;
+    return f.hub;
+  };
+  const xf = tailF && heads.length ? heads.reduce((m, f) => m + nodeX(anchor(f)), 0) / heads.length : null;
+  const xb = tailF ? nodeX(tailF.hub) : null;
+  if (xf !== null && xb !== null && xf < xb) {
+    es = [-es[0], -es[1]];
+    for (const f of flaps) { f.xTip = -f.xTip; f.xHub = -f.xHub; f.sigma = -f.sigma; }
+    faceInfo.forEach(fi => { fi.x = -fi.x; });
+  }
   const frame = [es[0], es[1], eh[0], eh[1], -(es[0] * c0[0] + es[1] * c0[1]), -(eh[0] * c0[0] + eh[1] * c0[1])];
 
   // Beine: hinten etwas nach hinten, vorn etwas nach vorn (steht stabiler, liest sich als Tier)
@@ -147,6 +166,7 @@ export function buildTreeShaping(g, opts = {}) {
   let w = Math.min(Hmax / 2, Math.max(Hmax / 10, (opts.thin ?? 0.35) * Math.min(...(core.length ? core : [Hmax]))));
   // keine Faltlinie durch einen bestehenden Punkt (sonst Knoten mit vielen Falten): w leicht verschieben
   const hv = img.filter(Boolean).map(p => (p[0] - c0[0]) * eh[0] + (p[1] - c0[1]) * eh[1]);
+  w *= opts.wScale ?? 1;
   for (let k = 0; k < 40; k++) {
     const nFold = Math.ceil(Hmax / w - 1e-9) - 1;
     const bad = hv.some(h => { for (let j = 1; j <= nFold; j++) if (Math.abs(h - j * w) < 2e-4) return true; return false; });
@@ -335,7 +355,17 @@ export function buildTreeShaping(g, opts = {}) {
     const lp = L.P.get(f.leaf), tip = [lp[0] - 0.5, lp[1] - 0.5];
     return { name: f.name, role: f.role, side: f.side, v: V.findIndex(v => Math.hypot(v[0] - tip[0], v[1] - tip[1]) < 1e-7) };
   });
-  return { ops, newSegs, fold, check: checkFoldability(fold), steps: TREE_SHAPE_STEPS, pose, region, tips, flaps, w, nFold, xMid };
+  // 3D-Lage eines Baumknotens (Mittel der CP-Punkte, deren Baumpunkt der Knoten ist), z. B. Hüfte/Schulter
+  const nodeVerts = new Map();
+  function nodePos(node, k, t) {
+    if (!nodeVerts.has(node)) nodeVerts.set(node, V.map((p, i) => (dTo(treePoint(p), node) < 1e-6 ? i : -1)).filter(i => i >= 0));
+    const vs = nodeVerts.get(node);
+    if (!vs.length) return null;
+    const P = pose(k, t), c = [0, 0, 0];
+    for (const i of vs) for (let d = 0; d < 3; d++) c[d] += P[3 * i + d] / vs.length;
+    return c;
+  }
+  return { ops, newSegs, fold, check: checkFoldability(fold), steps: TREE_SHAPE_STEPS, pose, region, tips, flaps, w, nFold, xMid, nodePos, scale: s };
 }
 
 function segDist(p, a, b) {

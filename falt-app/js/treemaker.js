@@ -227,7 +227,7 @@ function chainSetup(info, order, F) {
     const hh = (da + db - L) / 2, mm = (da - db + L) / 2;
     return hh + Math.abs(x2.d - mm);
   };
-  return { D, proj, dPP, F, order };
+  return { D, proj, dPP, F, order, info };
 }
 
 // Aufbau je Ecken-Schema (unabhängig von s): Folge der Einträge am Rand und die vier Seiten
@@ -297,15 +297,33 @@ function chainEval(S, plan, s, choice) {
     const a = order[ia], b = order[ib], c = AT(corner);
     const ca = Math.hypot(c[0] - pos[ia][0], c[1] - pos[ia][1]) / s, cb = Math.hypot(c[0] - pos[ib][0], c[1] - pos[ib][1]) / s;
     const len = (ca + cb - D[a][b]) / 2;
-    stubs.push({ kind: 'corner', a, b, ia, ib, len, d: ca - len, p: c });
+    // nodeStubs: Ansatz am nächsten Verzweigungsknoten; der Ecken-Stub ist dann nur zu einem Nachbarn aktiv,
+    // die Lücke zum anderen schließt ein zweiter Stub am selben Knoten (Seiten-Stub zwischen Ecke und Blatt)
+    const nodes = S.nodeStubs ? pathNodes(S.info, a, b).filter(([v, x]) => S.info.adj[v].length >= 3 && x >= F.get(a) - 1e-12 && x <= D[a][b] - F.get(b) + 1e-12) : [];
+    if (!nodes.length || nodes.some(([, x]) => Math.abs(x - (ca - len)) < 1e-9)) { stubs.push({ kind: 'corner', a, b, ia, ib, len, d: ca - len, p: c }); return; }
+    let best = null;
+    for (const [, x] of nodes) {
+      const la = ca - x, lb = cb - (D[a][b] - x), l = Math.min(la, lb), toA = la <= lb;
+      const far = toA ? ib : ia, qf = pos[far], cf = toA ? cb : ca, df = toA ? D[a][b] - x : x, g2 = (cf - l - df) / 2;
+      const f = (l + g2) / cf, p2 = [c[0] + (qf[0] - c[0]) * f, c[1] + (qf[1] - c[1]) * f];
+      const st = [{ kind: 'corner', a, b, ia, ib, len: l, d: x, p: c, all: true }, { kind: 'pair', a, b, ia, ib, len: g2, d: x, p: p2, all: true }];
+      let w = Math.min(l, g2);
+      for (const t of st) for (let q = 0; q < n; q++) { const pr = proj(a, b, order[q]); w = Math.min(w, Math.hypot(t.p[0] - pos[q][0], t.p[1] - pos[q][1]) / s - pr.h - Math.abs(x - pr.m) - t.len); }
+      if (!best || w > best.w) best = { w, st };
+    }
+    need(best.w);
+    stubs.push(...best.st.filter(t => t.kind === 'corner' || t.len > 1e-9));
   });
   // Seiten-Stubs: Ansatz frei auf dem Pfad (beste Lage), Punkt auf der Strecke a-b
   for (const t of stubs) if (t.kind === 'side') {
     const pa = pos[t.ia], pb = pos[t.ib], L = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]);
     const lo = F.get(t.a), hi = D[t.a][t.b] - F.get(t.b);
     let best = null;
-    for (let r = 0; r <= 16; r++) {
-      const dd = lo + (hi - lo) * r / 16, f = s * (dd + t.len) / L, p = [pa[0] + (pb[0] - pa[0]) * f, pa[1] + (pb[1] - pa[1]) * f];
+    // nodeStubs: Ansatz nur an Verzweigungsknoten (sonst knickt der Körper in der Grundform im Zickzack)
+    const ds = S.nodeStubs ? pathNodes(S.info, t.a, t.b).filter(([v, x]) => S.info.adj[v].length >= 3 && x >= lo - 1e-12 && x <= hi + 1e-12).map(v => v[1])
+      : Array.from({ length: 17 }, (_, r) => lo + (hi - lo) * r / 16);
+    for (const dd of ds.length ? ds : [lo]) {
+      const f = s * (dd + t.len) / L, p = [pa[0] + (pb[0] - pa[0]) * f, pa[1] + (pb[1] - pa[1]) * f];
       let w = Infinity;
       for (let q = 0; q < n; q++) { if (q === t.ia || q === t.ib) continue; const pr = proj(t.a, t.b, order[q]); w = Math.min(w, Math.hypot(p[0] - pos[q][0], p[1] - pos[q][1]) / s - pr.h - Math.abs(dd - pr.m) - t.len); }
       if (!best || w > best.w) best = { w, dd, p };
@@ -315,7 +333,7 @@ function chainEval(S, plan, s, choice) {
   for (const t of stubs) {
     need(t.d - F.get(t.a)); need(D[t.a][t.b] - F.get(t.b) - t.d);
     for (let q = 0; q < n; q++) {
-      if (q === t.ia || q === t.ib) continue;
+      if (!t.all && (q === t.ia || q === t.ib)) continue;
       const pr = proj(t.a, t.b, order[q]);
       need(Math.hypot(t.p[0] - pos[q][0], t.p[1] - pos[q][1]) / s - pr.h - Math.abs(t.d - pr.m) - t.len);
     }
@@ -430,11 +448,22 @@ export function layout(tree, opts = {}) {
     const key = c.order.map((l, i) => l + ':' + Math.round(c.t[i] * 8) % 32).sort().join();
     if (!seen.has(key)) { seen.add(key); cands.push(c); }
   }
-  for (const cand of cands.slice(0, opts.chainCands ?? 6)) {
-    const idx = cand.order.map((_, i) => i).sort((x, y) => cand.t[x] - cand.t[y]);
-    const S = chainSetup(info, idx.map(i => cand.order[i]), F);
-    const r = chainSolve(S, { t: idx.map(i => cand.t[i]), scale: cand.scale });
-    if (r && (!chain || r.s > chain.s)) chain = { ...r, order: S.order };
+  // Zusatzklappen bevorzugt nur an Verzweigungsknoten (gerader Körper in der Grundform); freier Ansatz auf
+  // dem Pfad nur, wenn das mehr als 12 % Maßstab bringt (ein Zickzack-Körper ist als Tier kaum brauchbar)
+  const solveAll = nodeStubs => {
+    let best = null;
+    for (const cand of cands.slice(0, opts.chainCands ?? 6)) {
+      const idx = cand.order.map((_, i) => i).sort((x, y) => cand.t[x] - cand.t[y]);
+      const S = chainSetup(info, idx.map(i => cand.order[i]), F);
+      const r = chainSolve({ ...S, nodeStubs }, { t: idx.map(i => cand.t[i]), scale: cand.scale });
+      if (r && (!best || r.s > best.s)) best = { ...r, order: S.order };
+    }
+    return best;
+  };
+  chain = solveAll(false);
+  if (opts.nodeStubs !== false) {
+    const cn = solveAll(true);
+    if (cn && (!chain || cn.s >= (1 - (opts.nodeStubLoss ?? 0.12)) * chain.s)) chain = cn;
   }
   if (chain && chain.s > 0.8 * pk.scale) {
     s = chain.s; P = new Map(chain.order.map((l, k) => [l, chain.pos[k]]));
@@ -759,10 +788,14 @@ function mergeCollinear(segs) {
 export function treeMakerCP(tree, opts = {}) {
   if (opts.layout) return buildCP(opts.layout, opts);
   // Rückfall: scheitert das Muster (Geometrie oder Berg/Tal), weitere Layouts mit anderem Packing-Startwert probieren
+  // Zuletzt Zusatzklappen auch frei auf dem Pfad ansetzen (Körper dann evtl. im Zickzack, siehe layout)
   let err;
-  for (let k = 0; k < (opts.tries ?? 4); k++) {
+  const runs = [];
+  for (let k = 0; k < (opts.tries ?? 4); k++) runs.push({ seed: 7 + 101 * k });
+  if (opts.nodeStubs !== false) runs.push({ seed: 7, nodeStubs: false }, { seed: 108, nodeStubs: false });
+  for (const r of runs) {
     try {
-      const g = buildCP(layout(tree, { ...opts, seed: 7 + 101 * k }), { ...opts, lenient: false });
+      const g = buildCP(layout(tree, { ...opts, ...r }), { ...opts, lenient: false });
       if (checkFoldability(g.fold).ok) return g;
       err = new Error('Muster nicht flach faltbar');
     } catch (e) { err = e; }

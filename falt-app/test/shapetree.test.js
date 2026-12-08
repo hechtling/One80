@@ -87,3 +87,24 @@ test('A2 Ausformen: Zufallsbäume und zufällige Vorlagen-Parameter – CP gült
     assert.ok(st < 1e-6, `Baum ${i}: Dehnung ${st}`);
   }
 });
+
+test('A2b Körper gestreckt: Vierbeiner Hüfte–Schulter ≥ 80 % der Baumlänge × Maßstab', () => {
+  let x = 77; const r = () => ((x = (x * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const params = [{}, { hals: 0 }, { koerper: 1.6, beine: 0.4 }, { koerper: 2, beine: 0.3, schwanz: 0.1 }];
+  for (let i = 0; i < 6; i++) {
+    const p = {};
+    for (const [k, d] of Object.entries(TEMPLATES.vierbeiner.params)) p[k] = d.count ? d.min + Math.floor(r() * (d.max - d.min + 1)) : +(d.min + r() * (d.max - d.min)).toFixed(2);
+    params.push(p);
+  }
+  for (const p of params) {
+    const tree = buildTree('vierbeiner', p), g = treeMakerCP(tree);
+    // Standard-Vierbeiner: Zusatzklappen setzen an Verzweigungsknoten an, nicht mitten auf dem Körper
+    if (!Object.keys(p).length) assert.ok(!g.layout.W.nodes.some(n => n.name === 'Ansatz'));
+    const sh = buildTreeShaping(g);
+    assert.ok(sh.check.ok, JSON.stringify(p));
+    const a = sh.nodePos(0, 2, 1), b = sh.nodePos(1, 2, 1); // Hüfte, Schulter in der Endlage
+    const ratio = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / (sh.scale * tree.params.koerper);
+    assert.ok(ratio >= 0.8, `Hüfte–Schulter nur ${(100 * ratio).toFixed(0)} % ${JSON.stringify(p)}`);
+    assert.ok(b[0] > a[0], 'Schulter vor der Hüfte');
+  }
+});
