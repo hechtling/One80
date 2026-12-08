@@ -14,7 +14,15 @@ export class FoldSim {
     this.damping = opts.damping ?? 0.45;
     this.dt = opts.dt ?? 0.004;
     this.safety = opts.safety ?? 1;
-    this.percent = 0;
+    // Regler (A3): das Ziel wird mit höchstens `rate` je Lauf-Einheit angefahren (0 = sofort), ein Sprung des
+    // Reglers wirkt also wie langsames Ziehen. `watch`: am Ziel in Ruhe die Dehnung prüfen und bei mehr als `tol`
+    // flach mit langsamerem Ablauf neu falten (höchstens `retries` Mal, der beste Stand bleibt).
+    this.rate = opts.rate ?? 1 / 600;
+    this.watch = opts.watch ?? false;
+    this.tol = opts.tol ?? 0.02;
+    this.maxRetries = opts.retries ?? 3;
+    this.restV = opts.restV ?? 1e-3;
+    this.percent = 0; this.target = 0;
     this.build(fold);
   }
 
@@ -26,6 +34,7 @@ export class FoldSim {
     this.vel = new Float64Array(n * 3);
     this.force = new Float64Array(n * 3);
     V.forEach(([x, y], i) => { this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; });
+    this.pos0 = this.pos.slice();
 
     // Kanten-Info aus dem Muster
     const edgeInfo = new Map();
@@ -77,6 +86,7 @@ export class FoldSim {
     this.stiff = new Float64Array(n);
     this.updateSub();
     this.age = 0; this.saved = null;
+    this.watchReset();
   }
 
   // Stabiler Zeitschritt: die steifste Stelle (kurze Kanten, spitze oder stark gestauchte Dreiecke) bestimmt
@@ -100,10 +110,62 @@ export class FoldSim {
     this.sub = Math.max(1, Math.min(64, Math.ceil(this.dt * Math.sqrt(m) / (this.safety ?? 1))));
   }
 
-  setPercent(p) { this.percent = Math.max(0, Math.min(1, p)); }
+  setPercent(p) {
+    const t = Math.max(0, Math.min(1, p));
+    if (t !== this.target) { this.target = t; this.watchReset(); }
+    if (!(this.rate > 0)) this.percent = t;
+  }
 
   reset() {
     this.vel.fill(0);
+  }
+
+  // Wächter (A3) für ein neues Reglerziel zurücksetzen
+  watchReset() {
+    this.attempt = 0; this.calm = 0; this.judged = false; this.best = null;
+    this.status = this.percent === this.target ? 'in Ruhe' : 'faltet';
+  }
+
+  // Flach neu anfangen (Wächter): Lage, Geschwindigkeit, Winkel, Zeitschritt zurück; ab dem 2. Versuch
+  // kleine, feste Störung aus der Ebene, damit die Symmetrie anders gebrochen wird.
+  restart() {
+    this.pos.set(this.pos0); this.vel.fill(0);
+    if (this.attempt >= 2) {
+      let x = 977 * this.attempt;
+      for (let i = 2; i < this.pos.length; i += 3) this.pos[i] = 1e-3 * (((x = (x * 1664525 + 1013904223) >>> 0) / 4294967296) - 0.5);
+    }
+    for (const c of this.creases) c.theta = 0;
+    this.percent = 0; this.saved = null; this.calm = 0;
+    this.updateSub();
+  }
+
+  // Ein Lauf-Schritt des Wächters; v = aktuelle Höchstgeschwindigkeit
+  watchTick(v) {
+    if (this.percent !== this.target) { this.calm = 0; this.status = this.attempt ? `faltet neu (Versuch ${this.attempt + 1})` : 'faltet'; return; }
+    if (this.judged) return;
+    // Zwischenstufen nicht-starrer Muster sind von Natur aus gedehnt: geurteilt wird nur ganz gefaltet
+    if (this.target < 1) { this.status = v < this.restV ? 'in Ruhe' : 'faltet'; return; }
+    this.calm++;
+    // Urteil: in Ruhe, oder nach 1500 Schritten schon klar gut (halbe Toleranz), spätestens nach 4000 Schritten
+    let st;
+    if (v >= this.restV && this.calm < 4000) {
+      if (this.calm < 1500 || this.calm % 50) return;
+      if ((st = this.strain()) > this.tol / 2) return;
+    }
+    st ??= this.strain();
+    if (!this.best || st < this.best.strain) this.best = { strain: st, pos: this.pos.slice(), theta: this.creases.map(c => c.theta) };
+    if (st > this.tol && this.attempt < this.maxRetries) {
+      this.attempt++;
+      this.restart();
+      return;
+    }
+    if (this.best.strain < st) { // früherer Versuch war besser
+      this.pos.set(this.best.pos); this.vel.fill(0);
+      this.creases.forEach((c, i) => { c.theta = this.best.theta[i]; });
+    }
+    this.judged = true;
+    const bs = this.best.strain;
+    this.status = bs > this.tol ? `Dehnung ${(bs * 100).toFixed(1)} %` : 'in Ruhe';
   }
 
   // Diederwinkel (Vorzeichen: Tal > 0, Papier-Oberseite +z) und Gradient
@@ -189,8 +251,14 @@ export class FoldSim {
   run(n) {
     let v = 0;
     for (let i = 0; i < n; i++) {
+      if (this.percent !== this.target) {
+        // Neuversuche des Wächters immer mit Rampe, jedes Mal halb so schnell
+        const d = this.target - this.percent, r = this.attempt ? (this.rate || 1 / 600) / 2 ** this.attempt : this.rate > 0 ? this.rate : Infinity;
+        this.percent = Math.abs(d) <= r ? this.target : this.percent + Math.sign(d) * r;
+      }
       for (let k = 0; k < this.sub; k++) v = this.step();
       if (++this.age % 20 === 0) this.guard();
+      if (this.watch) this.watchTick(v);
     }
     return v;
   }

@@ -41,7 +41,7 @@ function load(f) {
   shapeStop();
   showCP(fold, checkFoldability(fold));
   $('#shape-btn').hidden = !(canTreeShape(fold) || quadrupedHeight(fold));
-  sim = new FoldSim(fold);
+  sim = new FoldSim(fold, { watch: true }); // A3: Regler mit Rampe, bei falschem Minimum automatisch neu
   sim.setPercent($('#pct').value / 100);
   view.setModel(sim.pos, sim.tris, fold.edges_vertices.map(([a, b], i) => ({ a, b, asg: fold.edges_assignment[i] })));
   $('#title').textContent = fold.frame_title || '';
@@ -58,7 +58,8 @@ function frame() {
     let steps = 0, v = 0;
     while (performance.now() - t0 < 9 && steps < 400) { v = sim.run(10); steps += 10; }
     view.update(sim.pos);
-    $('#sim-info').textContent = v < 1e-3 ? 'in Ruhe' : 'faltet …';
+    const st = sim.status;
+    $('#sim-info').textContent = st.startsWith('faltet') ? st + ' …' : st === 'in Ruhe' && !sim.judged && v >= 1e-3 ? 'faltet …' : st;
   }
   view.render();
   requestAnimationFrame(frame);
