@@ -72,6 +72,30 @@ export class FoldSim {
       creases.push({ a, b, c, d, k: kk, target: info.facet ? 0 : info.target, asg: info.asg, facet: info.facet, theta: 0 });
     }
     this.creases = creases;
+
+    this.stiff = new Float64Array(n);
+    this.updateSub();
+  }
+
+  // Stabiler Zeitschritt: die steifste Stelle (kurze Kanten, spitze oder stark gestauchte Dreiecke) bestimmt
+  // die Zahl der Teilschritte. Explizite Integration ist stabil für dt·ω < 2; hier mit Reserve dt·ω ≤ 1.
+  updateSub() {
+    const P = this.pos, B = this.beams, st = this.stiff;
+    st.fill(0);
+    for (let i = 0; i < B.length; i += 3) { const k = this.axialK / B[i + 2]; st[B[i]] += 2 * k; st[B[i + 1]] += 2 * k; }
+    const h = (a, b, c) => { // Höhe von c über der Kante a-b (3D)
+      const ex = P[b * 3] - P[a * 3], ey = P[b * 3 + 1] - P[a * 3 + 1], ez = P[b * 3 + 2] - P[a * 3 + 2];
+      const cx = P[c * 3] - P[a * 3], cy = P[c * 3 + 1] - P[a * 3 + 1], cz = P[c * 3 + 2] - P[a * 3 + 2];
+      const L = Math.hypot(ex, ey, ez) || 1e-12;
+      return Math.hypot(ey * cz - ez * cy, ez * cx - ex * cz, ex * cy - ey * cx) / L;
+    };
+    for (const cr of this.creases) {
+      const g1 = 1 / Math.max(h(cr.a, cr.b, cr.c), 1e-9), g2 = 1 / Math.max(h(cr.a, cr.b, cr.d), 1e-9);
+      const w = 2 * cr.k * (g1 + g2) ** 2;
+      st[cr.a] += w; st[cr.b] += w; st[cr.c] += w; st[cr.d] += w;
+    }
+    let m = 1e-12; for (let i = 0; i < st.length; i++) if (st[i] > m) m = st[i];
+    this.sub = Math.max(1, Math.min(64, Math.ceil(this.dt * Math.sqrt(m))));
   }
 
   setPercent(p) { this.percent = Math.max(0, Math.min(1, p)); }
@@ -143,7 +167,7 @@ export class FoldSim {
       }
     }
     // Integration (semi-implizit) + leichte globale Dämpfung
-    const dt = this.dt;
+    const dt = this.dt / this.sub;
     let mx = 0, my = 0, mz = 0;
     for (let i = 0; i < P.length; i += 3) {
       Vv[i] = (Vv[i] + F[i] * dt) * 0.999; Vv[i + 1] = (Vv[i + 1] + F[i + 1] * dt) * 0.999; Vv[i + 2] = (Vv[i + 2] + F[i + 2] * dt) * 0.999;
@@ -162,7 +186,7 @@ export class FoldSim {
   // n Schritte; liefert maximale Geschwindigkeit (für "in Ruhe"-Erkennung)
   run(n) {
     let v = 0;
-    for (let i = 0; i < n; i++) v = this.step();
+    for (let i = 0; i < n * this.sub; i++) v = this.step();
     return v;
   }
 
@@ -181,29 +205,61 @@ export class FoldSim {
 
 function ek(a, b) { return a < b ? `${a}_${b}` : `${b}_${a}`; }
 
-// Ohrenschneiden für (auch konkave) Flächen gegen den Uhrzeigersinn
+// Triangulierung (auch konkaver) Flächen gegen den Uhrzeigersinn. Dynamische Programmierung über alle
+// Triangulierungen: das schlechteste Dreieck (Fläche / längste Kante²) wird maximiert, damit gerade oder fast
+// gerade Ecken keine Splitter-Dreiecke erzeugen (die würden die Simulation sprengen).
 export function earClip(V, face) {
-  const idx = face.slice();
-  const out = [];
-  const cross = (o, a, b) => (V[a][0] - V[o][0]) * (V[b][1] - V[o][1]) - (V[a][1] - V[o][1]) * (V[b][0] - V[o][0]);
-  const inside = (p, a, b, c) => cross(a, b, p) >= 0 && cross(b, c, p) >= 0 && cross(c, a, p) >= 0;
-  let guard = 0;
-  while (idx.length > 3 && guard++ < 10000) {
-    let cut = false;
-    for (let i = 0; i < idx.length; i++) {
-      const a = idx[(i - 1 + idx.length) % idx.length], b = idx[i], c = idx[(i + 1) % idx.length];
-      if (cross(a, b, c) <= 1e-14) continue;
-      if (idx.some(p => p !== a && p !== b && p !== c && inside(p, a, b, c))) continue;
-      out.push([a, b, c]);
-      idx.splice(i, 1);
-      cut = true;
-      break;
+  const n = face.length;
+  if (n <= 3) return n === 3 ? [face.slice()] : [];
+  const P = face.map(k => V[k]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const quality = (i, k, j) => {
+    const a = P[i], b = P[k], c = P[j], ar = cross(a, b, c);
+    if (ar <= 0) return -1;
+    return ar / Math.max((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2, (b[0] - c[0]) ** 2 + (b[1] - c[1]) ** 2, (c[0] - a[0]) ** 2 + (c[1] - a[1]) ** 2);
+  };
+  // Diagonale i-j liegt im Polygon: schneidet keine Kante echt und Mittelpunkt innen
+  const diag = (i, j) => {
+    if ((j - i + n) % n === 1 || (i - j + n) % n === 1) return true;
+    const a = P[i], b = P[j];
+    for (let e = 0; e < n; e++) {
+      const f = (e + 1) % n;
+      if (e === i || e === j || f === i || f === j) continue;
+      const c = P[e], d = P[f];
+      const d1 = cross(a, b, c), d2 = cross(a, b, d), d3 = cross(c, d, a), d4 = cross(c, d, b);
+      if (((d1 > 1e-15 && d2 < -1e-15) || (d1 < -1e-15 && d2 > 1e-15)) && ((d3 > 1e-15 && d4 < -1e-15) || (d3 < -1e-15 && d4 > 1e-15))) return false;
+      if (Math.abs(d1) <= 1e-15 && Math.min(a[0], b[0]) - 1e-12 <= c[0] && c[0] <= Math.max(a[0], b[0]) + 1e-12 &&
+          Math.min(a[1], b[1]) - 1e-12 <= c[1] && c[1] <= Math.max(a[1], b[1]) + 1e-12) return false; // Ecke auf der Diagonale
     }
-    if (!cut) { // Notfall: Fächer
-      for (let i = 1; i + 1 < idx.length; i++) out.push([idx[0], idx[i], idx[i + 1]]);
-      return out;
+    const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    let inside = false;
+    for (let e = 0, f = n - 1; e < n; f = e++) {
+      const p = P[e], q = P[f];
+      if ((p[1] > m[1]) !== (q[1] > m[1]) && m[0] < (q[0] - p[0]) * (m[1] - p[1]) / (q[1] - p[1]) + p[0]) inside = !inside;
+    }
+    return inside;
+  };
+  const ok = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => i < j && diag(i, j)));
+  const best = Array.from({ length: n }, () => new Float64Array(n).fill(-Infinity)), cut = Array.from({ length: n }, () => new Int32Array(n));
+  for (let i = 0; i + 1 < n; i++) best[i][i + 1] = Infinity;
+  for (let len = 2; len < n; len++) {
+    for (let i = 0; i + len < n; i++) {
+      const j = i + len;
+      if (!ok[i][j]) continue;
+      for (let k = i + 1; k < j; k++) {
+        if (!ok[i][k] || !ok[k][j]) continue;
+        const v = Math.min(quality(i, k, j), best[i][k], best[k][j]);
+        if (v > best[i][j]) { best[i][j] = v; cut[i][j] = k; }
+      }
     }
   }
-  if (idx.length === 3) out.push(idx);
+  if (!(best[0][n - 1] > 0)) { // Notfall: Fächer
+    const out = [];
+    for (let i = 1; i + 1 < n; i++) out.push([face[0], face[i], face[i + 1]]);
+    return out;
+  }
+  const out = [];
+  const rec = (i, j) => { if (j - i < 2) return; const k = cut[i][j]; out.push([face[i], face[k], face[j]]); rec(i, k); rec(k, j); };
+  rec(0, n - 1);
   return out;
 }

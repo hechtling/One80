@@ -166,7 +166,7 @@ function dfsOrder(info, rand) {
 
 // Packing auf dem Rand: Parameter t ∈ [0,4) je Blatt, Soft-Min-Gradient, viele Starts
 export function packBoundary(info, { starts = 30, iters = 500, seed = 7 } = {}) {
-  const rand = rng(seed);
+  const rand = rng(seed), cands = [];
   let best = null;
   for (let st = 0; st < starts; st++) {
     const order = dfsOrder(info, rand), n = order.length;
@@ -175,19 +175,25 @@ export function packBoundary(info, { starts = 30, iters = 500, seed = 7 } = {}) 
     let acc = rand() * 4, t = gaps.map(g => { const v = acc; acc += 4 * g / tot; return v; });
     let step = 0.03;
     for (let it = 0; it < iters; it++) {
-      const q = t.map(AT), v = C.map(c => cVal(q, D, c)), m = Math.min(...v), beta = 30 + it;
+      const q = t.map(AT), v = C.map(c => cVal(q, D, c)), m = Math.max(1e-9, Math.min(...v)), beta = 30 + it;
       const g = t.map(() => 0); let Z = 0;
       const w = v.map(x => { const y = Math.exp(-beta * (x - m) / m); Z += y; return y; });
       C.forEach((c, k) => { if (w[k] / Z < 1e-6) return; const [gi, gj] = cGrad(q, D, c), ti = TAN(t[c[0]]), tj = TAN(t[c[1]]);
         g[c[0]] += w[k] / Z * (gi[0] * ti[0] + gi[1] * ti[1]); g[c[1]] += w[k] / Z * (gj[0] * tj[0] + gj[1] * tj[1]); });
       const gn = Math.max(1e-12, ...g.map(Math.abs));
       // Ecken anziehen (Ecke = Blatt spart Stubs)
-      t = t.map((x, i) => { const r = Math.round(x), y = x + step * g[i] / gn; return Math.abs(y - r) < 0.01 * (it / iters) ? r : y; });
+      t = t.map((x, i) => x + step * g[i] / gn);
+      t.forEach((y, i) => { // je Ecke höchstens ein Blatt
+        const r = Math.round(y);
+        if (Math.abs(y - r) < 0.01 * (it / iters) && !t.some((z, j) => j !== i && (z === r || Math.abs(((z - r) % 4 + 6) % 4 - 2) < Math.abs(y - r)))) t[i] = r;
+      });
       step *= 0.993;
     }
     const pos = t.map(AT), s = minRatio(pos, D, C);
+    cands.push({ order, t: t.map(x => ((x % 4) + 4) % 4), scale: s });
     if (!best || s > best.scale) best = { order, pos, scale: s, D, C };
   }
+  cands.sort((a, b) => b.scale - a.scale);
   let r = polish(best.D, best.pos, best.C);
   for (const c of [[0, 0], [1, 0], [1, 1], [0, 1]]) { // nahes Blatt in die Ecke, wenn der Maßstab kaum leidet
     if (r.pos.some(p => p[0] === c[0] && p[1] === c[1])) continue;
@@ -196,7 +202,181 @@ export function packBoundary(info, { starts = 30, iters = 500, seed = 7 } = {}) 
     const r2 = polish(best.D, q, best.C);
     if (r2.scale >= r.scale * 0.94) r = r2;
   }
-  return { order: best.order, pos: r.pos, scale: r.scale };
+  return { order: best.order, pos: r.pos, scale: r.scale, cands };
+}
+
+// ---------- 3a. Rand-Kette ohne Lücken ----------
+// Reihenfolge der Blätter am Rand fest (aus packBoundary). Auf jeder Seite liegen benachbarte Blätter
+// exakt aktiv (|qi − qj| = s·dij); Schlupf bleibt nur an den Ecken. Eine Ecke ist entweder mit einem
+// Blatt besetzt oder bekommt einen Ecken-Stub, der mit beiden Nachbarn aktiv ist. Liegen an beiden Enden
+// einer Seite Eck-Blätter, nimmt ein Seiten-Stub zwischen zwei Nachbarn den Rest auf.
+// Stubs setzen nie innerhalb einer Klappe an (sonst wäre die Klappe dort geknickt und zu kurz).
+function chainSetup(info, order, F) {
+  const D = info.dist;
+  // Baumpunkt x auf dem Pfad a→b in Abstand d von a: Abstand zu q = h + |d − m|
+  const proj = (a, b, q) => ({ h: (D[a][q] + D[b][q] - D[a][b]) / 2, m: (D[a][q] - D[b][q] + D[a][b]) / 2 });
+  // Abstand zweier Baumpunkte (Pfad a1→b1 bei d1, Pfad a2→b2 bei d2) über die Projektionen
+  const dPP = (x1, x2) => {
+    const p = proj(x1.a, x1.b, x2.a), r = proj(x1.a, x1.b, x2.b);
+    // x2 liegt auf Pfad a2→b2; Abstand von x1 zu a2 und b2 bekannt → Abstand zu x2 im Baum
+    const da = p.h + Math.abs(x1.d - p.m), db = r.h + Math.abs(x1.d - r.m), L = D[x2.a][x2.b];
+    // Punkt x2 auf Pfad a2-b2: Abstand von x1 = Höhe über dem Pfad + Abstand auf dem Pfad
+    const hh = (da + db - L) / 2, mm = (da - db + L) / 2;
+    return hh + Math.abs(x2.d - mm);
+  };
+  return { D, proj, dPP, F, order };
+}
+
+function chainEval(S, spec, s, choice) {
+  const { D, proj, dPP, F, order } = S, n = order.length;
+  // Folge der Einträge am Rand: Blätter (Index in order) und Ecken
+  const seq = [];
+  for (let i = 0; i < n; i++) {
+    const ck = spec.findIndex(c => c.leaf === i);
+    seq.push({ i, corner: ck });
+    spec.forEach((c, k) => { if (c.gap === i) seq.push({ i: -1, corner: k }); });
+  }
+  const cs = seq.map((e, j) => [e.corner, j]).filter(x => x[0] >= 0);
+  if (cs.length !== 4) return null;
+  const st = cs.findIndex(x => x[0] === 0);
+  for (let k = 0; k < 4; k++) if (cs[(st + k) % 4][0] !== k) return null;
+  const pos = new Array(n), stubs = [], sExact = [];
+  let worst = Infinity;
+  const need = v => { if (v < worst) worst = v; };
+  const N = seq.length, at = (j) => seq[((j % N) + N) % N];
+  let ci = 0; // Index in choice
+  for (let k = 0; k < 4; k++) {
+    const j0 = cs[(st + k) % 4][1], j1 = cs[(st + k + 1) % 4][1];
+    const ent = []; for (let j = j0; ; j++) { ent.push(at(j)); if (((j - j1) % N + N) % N === 0 && j !== j0) break; }
+    const E0 = ent[0], E1 = ent[ent.length - 1], inner = ent.slice(1, -1), m = inner.length;
+    if (inner.some(e => e.i < 0)) return null;
+    const u = new Array(m + 2);
+    const lf0 = E0.i >= 0, lf1 = E1.i >= 0;
+    const d = j => D[order[ent[j].i]][order[ent[j + 1].i]];
+    if (lf0) u[0] = 0; if (lf1) u[m + 1] = 1;
+    let gapAt = -1;
+    if (lf0 && lf1) {
+      let tot = 0; for (let j = 0; j <= m; j++) tot += d(j);
+      sExact.push(1 / tot); // bei diesem Maßstab schließt die Seite ohne Stub
+      gapAt = Math.min(m, Math.max(0, Math.round(choice[ci++] ?? 0)));
+      for (let j = 1; j <= gapAt; j++) u[j] = u[j - 1] + s * d(j - 1);
+      for (let j = m; j > gapAt; j--) u[j] = u[j + 1] - s * d(j);
+    } else if (lf0) { for (let j = 1; j <= m; j++) u[j] = u[j - 1] + s * d(j - 1); }
+    else if (lf1) { for (let j = m; j >= 1; j--) u[j] = u[j + 1] - s * d(j); }
+    else {
+      if (m === 0) return null;
+      let len = 0; for (let j = 1; j < m; j++) len += s * d(j);
+      const f = Math.min(1, Math.max(0, choice[ci++] ?? 0.5));
+      u[1] = f * (1 - len); for (let j = 2; j <= m; j++) u[j] = u[j - 1] + s * d(j - 1);
+      need(Math.min(u[1], 1 - u[m]) / s);
+    }
+    for (let j = 1; j <= m; j++) { need(u[j] / s); need((1 - u[j]) / s); pos[inner[j - 1].i] = AT(k + Math.min(1, Math.max(0, u[j]))); }
+    if (lf0) pos[E0.i] = AT(k);
+    if (lf1) pos[E1.i] = AT(k + 1);
+    if (gapAt >= 0) { // Seiten-Stub zwischen ent[gapAt] und ent[gapAt+1]
+      const a = order[ent[gapAt].i], b = order[ent[gapAt + 1].i], g = (u[gapAt + 1] - u[gapAt]) / s - D[a][b];
+      need(g);
+      if (g > 1e-9) stubs.push({ kind: 'side', a, b, ia: ent[gapAt].i, ib: ent[gapAt + 1].i, len: g / 2, side: k });
+    }
+  }
+  // Blattpaare
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) need(Math.hypot(pos[i][0] - pos[j][0], pos[i][1] - pos[j][1]) / s - D[order[i]][order[j]]);
+  // Ecken-Stubs: mit beiden Nachbarn aktiv
+  seq.forEach((e, j) => {
+    if (e.i >= 0) return;
+    const ia = at(j - 1).i, ib = at(j + 1).i, a = order[ia], b = order[ib], c = AT(e.corner);
+    const ca = Math.hypot(c[0] - pos[ia][0], c[1] - pos[ia][1]) / s, cb = Math.hypot(c[0] - pos[ib][0], c[1] - pos[ib][1]) / s;
+    const len = (ca + cb - D[a][b]) / 2;
+    stubs.push({ kind: 'corner', a, b, ia, ib, len, d: ca - len, p: c });
+  });
+  // Seiten-Stubs: Ansatz frei auf dem Pfad (beste Lage), Punkt auf der Strecke a-b
+  for (const t of stubs) if (t.kind === 'side') {
+    const pa = pos[t.ia], pb = pos[t.ib], L = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]);
+    const lo = F.get(t.a), hi = D[t.a][t.b] - F.get(t.b);
+    let best = null;
+    for (let r = 0; r <= 16; r++) {
+      const dd = lo + (hi - lo) * r / 16, f = s * (dd + t.len) / L, p = [pa[0] + (pb[0] - pa[0]) * f, pa[1] + (pb[1] - pa[1]) * f];
+      let w = Infinity;
+      for (let q = 0; q < n; q++) { if (q === t.ia || q === t.ib) continue; const pr = proj(t.a, t.b, order[q]); w = Math.min(w, Math.hypot(p[0] - pos[q][0], p[1] - pos[q][1]) / s - pr.h - Math.abs(dd - pr.m) - t.len); }
+      if (!best || w > best.w) best = { w, dd, p };
+    }
+    t.d = best.dd; t.p = best.p;
+  }
+  for (const t of stubs) {
+    need(t.d - F.get(t.a)); need(D[t.a][t.b] - F.get(t.b) - t.d);
+    for (let q = 0; q < n; q++) {
+      if (q === t.ia || q === t.ib) continue;
+      const pr = proj(t.a, t.b, order[q]);
+      need(Math.hypot(t.p[0] - pos[q][0], t.p[1] - pos[q][1]) / s - pr.h - Math.abs(t.d - pr.m) - t.len);
+    }
+  }
+  for (let i = 0; i < stubs.length; i++) for (let j = i + 1; j < stubs.length; j++) {
+    const A = stubs[i], B = stubs[j];
+    need(Math.hypot(A.p[0] - B.p[0], A.p[1] - B.p[1]) / s - dPP(A, B) - A.len - B.len);
+  }
+  return { worst, pos, stubs, sExact, nChoice: ci };
+}
+
+// Bestes Ecken-Schema und größter Maßstab für eine Reihenfolge (aus einem weichen Ergebnis)
+function chainSolve(S, cand) {
+  const { order } = S, n = order.length, t = cand.t;
+  const opts = [];
+  for (let k = 0; k < 4; k++) {
+    // letztes Blatt vor der Ecke k (zyklisch) und erstes danach
+    let i = -1; for (let j = 0; j < n; j++) if (t[j] <= k + 1e-12 && (i < 0 || t[j] > t[i])) i = j;
+    if (i < 0) i = t.indexOf(Math.max(...t));
+    const j = (i + 1) % n, o = [{ gap: i }];
+    const dist4 = (x, y) => { const v = Math.abs(x - y) % 4; return Math.min(v, 4 - v); };
+    if (dist4(t[i], k) < 0.4) o.push({ leaf: i });
+    if (dist4(t[j], k) < 0.4) o.push({ leaf: j });
+    opts.push(o);
+  }
+  const specs = [[]];
+  for (const o of opts) { const nx = []; for (const sp of specs) for (const x of o) nx.push([...sp, x]); specs.splice(0, specs.length, ...nx); }
+  // freie Wahl (Versatz/Seitenlücke) für festes s durch Koordinatensuche
+  const optimize = (spec, nc, s, init, sweeps) => {
+    let ch = init.slice(), cur = chainEval(S, spec, s, ch);
+    for (let sweep = 0; sweep < sweeps; sweep++) for (let c = 0; c < nc; c++) {
+      const vals = [];
+      for (let r = 0; r <= 8; r++) vals.push(r / 8);
+      for (let r = 1; r <= n; r++) vals.push(r);
+      for (const v of vals) { const c2 = ch.slice(); c2[c] = v; const e = chainEval(S, spec, s, c2); if (e && e.worst > cur.worst) { cur = e; ch = c2; } }
+    }
+    return { ch, res: cur };
+  };
+  // grob: von oben nach unten den ersten zulässigen Maßstab suchen
+  const coarse = [];
+  for (const spec of specs) {
+    const lv = spec.filter(c => c.leaf !== undefined).map(c => c.leaf);
+    if (new Set(lv).size !== lv.length) continue;
+    const probe = chainEval(S, spec, cand.scale, []);
+    if (!probe) continue;
+    const nc = probe.nChoice;
+    let ch = new Array(nc).fill(0.5);
+    for (let k = 0; k <= 12; k++) {
+      const sv = cand.scale * (1.04 - 0.04 * k), r = optimize(spec, nc, sv, ch, 1);
+      ch = r.ch;
+      if (r.res.worst >= -1e-12) { coarse.push({ spec, nc, s: sv, hi: cand.scale * (1.08 - 0.04 * k), ch }); break; }
+    }
+  }
+  coarse.sort((a, b) => b.s - a.s);
+  let best = null;
+  for (const c of coarse.slice(0, 3)) { // fein: Bisektion zwischen zulässig und unzulässig
+    let lo = c.s, hi = c.hi, ch = c.ch, good = optimize(c.spec, c.nc, lo, ch, 2);
+    if (good.res.worst < -1e-12) continue;
+    ch = good.ch; good = { s: lo, ...good.res };
+    for (let it = 0; it < 22; it++) {
+      const mid = (lo + hi) / 2, r = optimize(c.spec, c.nc, mid, ch, 2);
+      if (r.res.worst >= -1e-12) { lo = mid; ch = r.ch; good = { s: mid, ...r.res }; } else hi = mid;
+    }
+    for (const sx of good.sExact) { // fast geschlossene Seite: Maßstab exakt einrasten (kein Mini-Stub)
+      if (Math.abs(sx - good.s) > 1e-5 * good.s) continue;
+      const r = optimize(c.spec, c.nc, sx, ch, 2);
+      if (r.res.worst >= -1e-9) { good = { s: sx, ...r.res }; break; }
+    }
+    if (!best || good.s > best.s) best = { ...good, spec: c.spec };
+  }
+  return best;
 }
 
 // Baumpunkt in Abstand x von a auf dem Pfad a→b als (Kante, Anteil)
@@ -232,7 +412,23 @@ export function layout(tree, opts = {}) {
   const W = workTree(tree);
   let info = treeInfo(W);
   const pk = packBoundary(info, opts);
-  const s = pk.scale, P = new Map(pk.order.map((l, k) => [l, pk.pos[k]]));
+  let s = pk.scale, P = new Map(pk.order.map((l, k) => [l, pk.pos[k]]));
+  // bevorzugt: lückenlose Rand-Kette (Schlupf nur an den Ecken)
+  const F = new Map(flapsOf(W, info).map(f => [f.leaf, f.length]));
+  let chain = null;
+  for (const cand of pk.cands.slice(0, opts.chainCands ?? 6)) {
+    const idx = cand.order.map((_, i) => i).sort((x, y) => cand.t[x] - cand.t[y]);
+    const S = chainSetup(info, idx.map(i => cand.order[i]), F);
+    const r = chainSolve(S, { t: idx.map(i => cand.t[i]), scale: cand.scale });
+    if (r && (!chain || r.s > chain.s)) chain = { ...r, order: S.order };
+  }
+  if (chain && chain.s > 0.8 * pk.scale) {
+    s = chain.s; P = new Map(chain.order.map((l, k) => [l, chain.pos[k]]));
+    for (const t of chain.stubs) {
+      const st = pointOnPath(info, W, t.a, t.b, t.d);
+      P.set(insertStub(W, { ...st, len: Math.max(0, t.len) }), t.p); info = treeInfo(W);
+    }
+  }
   const slack = (p, k, lam, len) => Math.min(...[...P].map(([v, q]) => Math.hypot(p[0] - q[0], p[1] - q[1]) / s - dT(info, W, k, lam, v) - len));
   const add = (p, st) => { P.set(insertStub(W, st), p); info = treeInfo(W); };
   // Ansatz nicht innerhalb einer Blattkante (sonst würde eine Klappe geteilt): dort nur am inneren Ende
@@ -275,7 +471,7 @@ export function layout(tree, opts = {}) {
     if (!best) throw new Error('Randlücke nicht schließbar');
     add(best.p, best);
   }
-  return { W, info, s, P, packing: pk };
+  return { W, info, s, P, packing: pk, chain: !!chain && s === chain.s };
 }
 
 // ---------- 4. Universal-Molekül (Lang): Polygon gleichmäßig einrücken ----------
@@ -287,17 +483,32 @@ export function moleculeSegments(L) {
   const deg = info.adj.map(a => a.length), segs = [];
   for (const c of [[[0, 0], [1, 0]], [[1, 0], [1, 1]], [[1, 1], [0, 1]], [[0, 1], [0, 0]]]) segs.push({ a: c[0], b: c[1], assignment: 'B' });
   const add = (a, b, kind, fix, pref) => { if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 1e-10) segs.push({ a, b, assignment: 'U', kind, fix, pref }); };
-  // Grundform: an jedem Verzweigungsknoten zeigen alle Kanten in dieselbe Achsrichtung → Richtung wechselt
-  // mit der Baumtiefe. Umkehrpunkt am linken Ende (Richtung +1) → Tal, am rechten Ende → Berg.
-  const dirOf = new Array(info.n).fill(0); dirOf[0] = -1;
-  for (const st = [0]; st.length;) { const v = st.pop(); for (const [w] of info.adj[v]) if (!dirOf[w]) { dirOf[w] = -dirOf[v]; st.push(w); } }
-  const turn = d => (d > 0 ? 'V' : 'M');
-  const ridgePref = (v, nb, e) => { // Baumpunkt in Abstand e (Papiermaß) vom Blatt v Richtung nb
-    let u = v; for (const [w, x] of pathNodes(info, v, nb)) if (s * x <= e + 1e-12) u = w;
-    return turn(dirOf[u]);
-  };
   const faces = [], rings = [];
   const poly0 = [...P.entries()].sort((u, v) => PERIM(u[1]) - PERIM(v[1])).map(([leaf, p]) => ({ p, leaf, e: 0 }));
+  // Schichtung (Lang): jede Höhenlinie der Grundform umläuft den flach gelegten Baum. Um eine Spitze herum
+  // (Grat) ist die Wende konvex, an einem Verzweigungsknoten konkav (Schritt zwischen zwei Ästen) – außer
+  // an genau einer Ecke je Knoten (Rückseite des Knotens). Konvex = Tal, konkav = Berg; Gussets = Berg.
+  const m0 = poly0.length, posOf = new Map(poly0.map((v, k) => [v.leaf, k]));
+  const cutOf = new Map(); // Knoten → Randposition k: Rückseite zwischen Blatt k und k+1
+  for (let v = 0; v < info.n; v++) {
+    if (deg[v] < 3) continue;
+    const lab = poly0.map(x => info.prev[x.leaf][v]); // erster Schritt von v Richtung Blatt
+    const ch = []; for (let k = 0; k < m0; k++) if (lab[k] !== lab[(k + 1) % m0]) ch.push(k);
+    // Wahl der Rückseite: L.cut (Test/Variante) oder die längste Randstrecke
+    const gap = k => { const a = PERIM(poly0[k].p), b = PERIM(poly0[(k + 1) % m0].p); return ((b - a) % 4 + 4) % 4; };
+    const pick = L.cuts?.get(v), par = info.prev[0][v];
+    let k0;
+    if (typeof pick === 'number') k0 = ch[pick % ch.length];
+    else if (pick === 'parentL' && par >= 0) k0 = ch.find(k => lab[(k + 1) % m0] === par);
+    else if (pick === 'parentR' && par >= 0) k0 = ch.find(k => lab[k] === par);
+    if (k0 === undefined) k0 = ch.reduce((x, y) => (gap(y) > gap(x) + 1e-9 ? y : x), ch[0]);
+    cutOf.set(v, k0);
+  }
+  const hingeMV = (v, a, b) => { // Seite a→b (gegen den Uhrzeigersinn) kreuzt Knoten v
+    const ka = posOf.get(a), kb = posOf.get(b), c = cutOf.get(v);
+    const inArc = ((c - ka) % m0 + m0) % m0 < ((kb - ka) % m0 + m0) % m0;
+    return inArc ? 'V' : 'M';
+  };
   const red = (u, v) => s * info.dist[u.leaf][v.leaf] - u.e - v.e;
   const shrink = (poly, depth) => {
     if (depth > 200) throw new Error('Molekül: zu viele Ereignisse');
@@ -305,7 +516,7 @@ export function moleculeSegments(L) {
     poly = poly.filter((v, i) => Math.hypot(v.p[0] - poly[(i + 1) % poly.length].p[0], v.p[1] - poly[(i + 1) % poly.length].p[1]) > 1e-10 || poly.length === 1);
     const n = poly.length;
     if (n <= 2 || Math.abs(polyArea(poly.map(v => v.p))) < 1e-13) {
-      for (let i = 0; i + 1 < n; i++) add(poly[i].p, poly[i + 1].p, 'ridge', null, ridgePref(poly[i].leaf, poly[i + 1].leaf, poly[i].e));
+      for (let i = 0; i + 1 < n; i++) add(poly[i].p, poly[i + 1].p, 'ridge', 'V', 'V');
       return;
     }
     const geo = poly.map((v, i) => {
@@ -335,13 +546,13 @@ export function moleculeSegments(L) {
       for (const f of [0.13, 0.31, 0.5, 0.69, 0.87]) rings.push(poly.map((v, i) => [v.p[0] + f * t * geo[i].w[0], v.p[1] + f * t * geo[i].w[1]]));
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n;
-        add(poly[i].p, np[i].p, geo[i].straight ? 'ridge0' : 'ridge', null, ridgePref(poly[i].leaf, poly[j].leaf, poly[i].e + t * geo[i].c / 2));
+        add(poly[i].p, np[i].p, geo[i].straight ? 'ridge0' : 'ridge', 'V', 'V');
         faces.push({ q: [poly[i].p, poly[j].p, np[j].p, np[i].p], a: poly[i], b: poly[j] });
       }
     }
     if (tS <= tC + 1e-12) {
       const [i, j] = split;
-      add(np[i].p, np[j].p, 'gusset', null, 'M');
+      add(np[i].p, np[j].p, 'gusset', 'M', 'M');
       shrink(np.slice(i, j + 1), depth + 1);
       shrink([...np.slice(j), ...np.slice(0, i + 1)], depth + 1);
     } else shrink(np, depth + 1);
@@ -355,7 +566,7 @@ export function moleculeSegments(L) {
       if (deg[v] < 3) continue;
       const x = s * x0 - f.a.e; if (x <= 1e-10) continue;
       const F = [A[0] + u[0] * x, A[1] + u[1] * x], seg = clipLine(F, nrm, f.q);
-      if (seg) add(seg[0], seg[1], 'hinge', null, turn(dirOf[v]));
+      if (seg) { const mv = hingeMV(v, f.a.leaf, f.b.leaf); add(seg[0], seg[1], 'hinge', mv, mv); }
     }
   }
   segs.rings = rings;
@@ -487,7 +698,8 @@ export function assignMV(fold, { seed = 0 } = {}) {
 
 // ---------- Gesamt ----------
 export function treeMakerCP(tree, opts = {}) {
-  const L = layout(tree, opts);
+  const L = opts.layout || layout(tree, opts);
+  L.cuts = opts.cuts;
   const segs = moleculeSegments(L);
   const fold = foldFromSegments(segs, { title: opts.title || 'Baum-Methode' });
   // Kantenart (Grat/Scharnier/Achse) je FOLD-Kante über Mittelpunkt bestimmen
@@ -497,16 +709,21 @@ export function treeMakerCP(tree, opts = {}) {
     return sg || {};
   });
   fold.fix = fold.kind.map(k => k.fix); fold.pref = fold.kind.map(k => k.pref); fold.kind = fold.kind.map(k => k.kind || 'border');
-  const V = fold.vertices_coords;
-  fold.rings = segs.rings.map(r => {
-    const set = new Set();
-    r.forEach((a, i) => { const b = r[(i + 1) % r.length];
-      fold.edges_vertices.forEach(([u, w], e) => { if (fold.edges_assignment[e] === 'B') return;
-        if (segCross(a, b, V[u], V[w]) || segDist(a, V[u], V[w]) < 1e-9) set.add(e); }); }); // Ringecken liegen auf Graten
-    return [...set];
-  }).filter((x, i, all) => x.length && all.findIndex(y => y.join() === x.join()) === i);
-  assignMV(fold, { seed: opts.seed || 0 });
-  delete fold.rings;
+  // Berg/Tal: feste Zuordnung aus der Schichtung; passt sie an einem Knoten nicht (Sonderfälle), sucht
+  // assignMV mit ihr als Vorliebe und den Höhenlinien-Ringen eine lokal flach faltbare Zuordnung.
+  try { assignMV(fold); } catch {
+    const V = fold.vertices_coords;
+    fold.fix = fold.kind.map(() => undefined);
+    fold.rings = segs.rings.map(r => {
+      const set = new Set();
+      r.forEach((a, i) => { const b = r[(i + 1) % r.length];
+        fold.edges_vertices.forEach(([u, w], e) => { if (fold.edges_assignment[e] === 'B') return;
+          if (segCross(a, b, V[u], V[w]) || segDist(a, V[u], V[w]) < 1e-9) set.add(e); }); }); // Ringecken liegen auf Graten
+      return [...set];
+    }).filter((x, i, all) => x.length && all.findIndex(y => y.join() === x.join()) === i);
+    try { assignMV(fold, { seed: opts.seed || 0 }); } catch (e) { if (!opts.lenient) throw e; fold.mvError = e.message; }
+    delete fold.rings;
+  }
   const kind = fold.kind; delete fold.kind; delete fold.fix; delete fold.pref;
   return { fold, layout: L, kind };
 }
