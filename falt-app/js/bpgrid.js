@@ -274,6 +274,8 @@ export function squarePackAuto(tree, opts = {}) {
 // aber schräges Muster (Skorpion: 74 % der Kanten nicht 0°/45°/90°): Spitzen mitten auf einer Seite (180°)
 // rücken senkrecht ein, ohne die Klappe zu kürzen, und gegenüberliegende Paare werden schräg aktiv (Gusset).
 // Box-Pleating braucht stattdessen ein eigenes Molekül (Klappen als Quadrate, Höhenlinien achsparallel).
+// B1b2b1 (bpplan.js): Auch mit Rechteck-Molekülen geht dieses Packing nicht direkt – dort sind die Verzweigungen
+// an beiden Enden jeder kurzen Seite gleich weit weg (Schwanz 10 neben Bein 5 bräuchte ungleiche) ⇒ Gadgets nötig.
 export function borderLengths(tree, k) {
   const info0 = treeInfo(tree), deg = info0.adj.map(a => a.length);
   const edges = tree.edges.map(e => {

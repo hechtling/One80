@@ -2,7 +2,7 @@
 
 Ziel: Android-Tablet-App, die Origami-Modelle (Tiere) automatisch entwirft,
 das Crease Pattern (CP) erzeugt, prüft und in 3D faltet.
-Stand: M1–M7 umgesetzt, M5 mit allgemeinem Generator nach der Baum-Methode (M5b), Ausformen auch für Baum-Methode-CPs (A2), gerader Körper (A2b), Ausformen-Richtungen bei Extremwerten (A2c), Regler-Simulation robust (A3), Raster-Generator Reihen-Layout + Skorpion (B1a), Quadrat-Packing auf dem Raster (B1b1), Rand-Packing auf ganzzahligem Raster (B1b2a) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
+Stand: M1–M7 umgesetzt, M5 mit allgemeinem Generator nach der Baum-Methode (M5b), Ausformen auch für Baum-Methode-CPs (A2), gerader Körper (A2b), Ausformen-Richtungen bei Extremwerten (A2c), Regler-Simulation robust (A3), Raster-Generator Reihen-Layout + Skorpion (B1a), Quadrat-Packing auf dem Raster (B1b1), Rand-Packing auf ganzzahligem Raster (B1b2a), Rechteckplan-Baukasten für BP-Muster (B1b2b1) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
 
 Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One80). Three.js (3D, in `vendor/`), FOLD-Format. Geometrie bisher eigener Code (rabbit-ear erst bei Bedarf).
 
@@ -78,9 +78,9 @@ Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One
 - **Fertig wenn:** aus der Grundform entsteht ein erkennbares Tier in 3D
 
 ## Übergabe
-- **Letzter Stand:** Branch `claude/skill-roadmap-task-zxcgw7` (B1b2a: Rand-Packing auf ganzzahligem Raster – Skorpion 0,195 auf dem Quadrat, alle Spitzen am Rand; B1b2 in Teilschritte zerlegt, euklidisches Molekül passt nicht ⇒ B1b2b eigenes BP-Molekül). Neue Sitzung: diesen Branch holen (`git fetch origin <branch> && git merge FETCH_HEAD`), dann weiter mit der ersten offenen Aufgabe unten.
+- **Letzter Stand:** Branch `claude/skill-roadmap-task-ssy4mc` (B1b2b1: Rechteckplan-Baukasten `js/bpplan.js` – Plan → induzierter Baum → BP-Muster, gültige Pläne sind Gitter; das Rand-Packing selbst geht mit Rechteck-Molekülen nicht ⇒ B1b2b in Gitterplan-Suche (B1b2b2) und Gadgets (B1b2b3) zerlegt). Neue Sitzung: diesen Branch holen (`git fetch origin <branch> && git merge FETCH_HEAD`), dann weiter mit der ersten offenen Aufgabe unten.
 - Arbeitsweise: Skill `.claude/skills/weiter/SKILL.md` (Befehl `/weiter`)
-- Tests: `cd falt-app && npm test` (≈ 80 s, alle müssen grün sein)
+- Tests: `cd falt-app && npm test` (≈ 80 s, 74 Tests, alle müssen grün sein)
 
 ## Nächste Aufgaben
 Reihenfolge = Priorität. 👤 = nur am Tablet/von Hand möglich (überspringen, nur erinnern).
@@ -128,10 +128,17 @@ Reihenfolge = Priorität. 👤 = nur am Tablet/von Hand möglich (überspringen,
         - Test: `test/bpgrid.test.js` „Rand-Packing“ (Skorpion ≥ 0,18, diagonal gespiegelt, alles unabhängig nachgerechnet: ganzzahlig, am Rand, Abstände, Klappen nicht zu kurz; alle Vorlagen × 3 Parametersätze × k = 4/8; Stern ohne Paare).
         - Nebenbei: `closeBoundary` (Randlücken mit Stubs schließen) aus `layout` in `treemaker.js` herausgelöst und exportiert (auch `workTree`, `PERIM`).
         - Versuch: Dieses Packing + euklidisches Universal-Molekül (`treemaker.js`) ergibt einen gültigen CP, aber 74 % der Kanten schräg. Grund: Spitzen mitten auf einer Seite (180°) rücken senkrecht ein, ohne die Klappe zu kürzen ⇒ gegenüberliegende Paare werden schräg aktiv (Gussets). Ein Box-Pleating-CP braucht ein eigenes Molekül.
-      - [ ] **B1b2b BP-Molekül für Rand-Layouts:** Falten aus dem Rand-Packing: Klappen als (Viertel-/Halb-)Quadrate um die Spitzen, Scharniere = achsparallele Höhenlinien, Grate unter 45° bzw. achsparallel; die Seiten-Mitte-Spitze bekommt ihre senkrechte Mittellinie (Höhe 0) bis zum Ansatz, Flüsse (innere Baumkanten) als achsparallele Streifen. Randlücken mit Stubs (`closeBoundary`, aber in der Maximum-Norm). Ansatz: Zerlegung des Quadrats in achsparallele „Höhe-0“-Polygone (Rechtecke), deren Ecken Baumpunkte sind und deren Seiten aktiv sind; jedes Rechteck faltet wie das Rechteck-Molekül aus B1a (45°-Grate, Mittelgrat). Packing ggf. so einschränken, dass diese Zerlegung existiert.
-        - Fertig wenn: Skorpion-CP aus `borderPack` gültig (`check.js`), alle Punkte auf dem Raster (N oder 2N), alle Falten 0°/45°/90°
-      - [ ] **B1b2c Berg/Tal + Faltung:** Berg/Tal (Schichtung oder `assignMV`), Simulation
-        - Fertig wenn: Skorpion-CP faltet mit < 2 % Dehnung, Klappen nicht kürzer als im Baum, Überschuss < 1/k
+      - [ ] **B1b2b BP-Muster aus einem Plan** (zerlegt)
+        - [x] **B1b2b1 Rechteckplan-Baukasten** – `js/bpplan.js` (`planTree`, `planSegments`, `planCP`, `gridPlan`)
+          - Plan = achsparallele Achslinien (Höhe 0), jedes Rechteck faltet als Rechteck-Molekül aus B1a (Ecken der kurzen Seiten treffen sich in deren Mitte, Mittelgrat b − a). Der Baum der Grundform entsteht durch Verkleben gemeinsamer Seiten („induzierter Baum“). Abgelehnt wird ein Plan, wenn das Verkleben einen Kreis ergibt oder ein Rechteck in sich faltet. Falten: Achsen, 45°-Grate, Mittelgrat, Scharniere senkrecht von den Seitenpunkten der Verzweigungsknoten bis zum Grat; Berg/Tal per Suche (`assignMV`), Prüfung `check.js`.
+          - Erkenntnisse: (1) T-Stöße sind nie gültig (die Spitze am Stoß müsste mitten auf der Seite des großen Rechtecks umkehren) ⇒ gültige Pläne sind **Gitter** (jede Achslinie von Rand zu Rand), jeder Gitterpunkt ist eine Spitze. (2) Jedes getestete Gitter war gültig (600 Zufallsgitter, gerade/ungerade Maße) und die gefalteten Klappenlängen stimmen mit dem induzierten Baum (≤ 0,2 %). (3) Das Rand-Packing aus B1b2a lässt sich so **nicht** umsetzen: An jeder kurzen Rechteckseite sind die Verzweigungen von beiden Enden gleich weit weg; Schwanz (10) neben Bein (5) im Abstand 15 bräuchte ungleiche Abstände. Ebenso scheitert das euklidische Universal-Molekül (schräge Gussets) und `closeBoundary` (euklidisch) an diesem Packing.
+          - Test: `test/bpplan.test.js` (B1a-Reihen als Gitterplan = exakt gleiches Muster wie `gridCP`, Klappen N/4; Kreuzung = Spitze; T-Stoß abgelehnt; 60 Zufallsgitter gültig + Raster + 0°/45°/90°; 4 Pläne gefaltet: Dehnung < 2 %, Klappenlängen = induzierter Baum).
+          - Grenzen: nur Rechteck-Moleküle (keine Gadgets); der Plan muss vorgegeben werden, eine Suche „Baum → Plan“ fehlt noch (B1b2b2).
+        - [ ] **B1b2b2 Gitterplan-Suche für den Skorpion auf dem Quadrat:** Spaltenbreiten und Reihenhöhen (spiegelsymmetrisch) suchen, deren induzierter Baum den Vorlagenbaum enthält: Spitzen den Blättern zuordnen, Klappen dürfen länger sein (Überschuss), übrige Spitzen = Zusatzklappen. Prüfen über Paarabstände: D_Plan(i,j) = λ·D_Baum(i,j) + x_i + x_j mit x ≥ 0. Ansatz: Eine Reihe mit verschiedenen Spaltenbreiten wird eine Raupe, z. B. Breiten 10, 14, 14, 10 → (5,5) –2– (7) –2– (5,5) (geprüft) – passt zu Beinpaar/Schere/Beinpaar; mehrere Reihen hängen über die Spalten aneinander.
+          - Fertig wenn: Skorpion-CP auf dem Quadrat gültig, 100 % auf dem Raster, alle Falten 0°/45°/90°, faltet mit < 2 % Dehnung, Maßstab > 0,109 (Reihen-Layout auf dem Quadrat); Überschuss je Klappe und Zahl der Zusatzklappen angegeben. Grober Plan-Suchlauf darf in der Oberfläche höchstens ~2 s dauern.
+        - [ ] **B1b2b3 (Forschung) Gadgets für ungleiche Nachbarklappen:** weitere Moleküle (Lang „BP-Gusset“, Kamiya-/BP-Studio-Gadgets) für Rechtecke, deren kurze Seite unterschiedlich lange Klappen verbindet; damit das Rand-Packing (Skorpion 0,195) ohne Überschuss geht. In den Baukasten als weiterer Molekültyp einhängen (Verkleben bleibt gleich).
+          - Fertig wenn: Skorpion aus `borderPack` gültig, Raster, 0°/45°/90°, faltet, Klappen nicht kürzer als im Baum, Überschuss < 1/k
+      - B1b2c (Berg/Tal + Faltung) entfällt: steckt im Baukasten (`planCP` + Faltungstest).
     - [ ] **B1b3 Oberfläche:** Häkchen „Raster“ + „Quadrat“ nutzt B1b2, Info zeigt Raster N × N und Maßstab
   - [ ] **B1c Ausformen für Raster-CPs** (wie A2, Starrkörper)
   - [ ] **B1d Raster im Ausdruck:** Rasterlinien dünn mitdrucken (bzw. Rastergröße und Reihenhöhen in Rasterfeldern angeben), damit man das Papier vorab in N Teile falten kann
