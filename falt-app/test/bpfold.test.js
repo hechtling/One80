@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { bpPattern } from '../js/bpfold.js';
+import { foldFlat } from '../js/sim.js';
+
+// Baum aus [[Name, Elternname, Länge]] (Wurzelknoten "root" mit Länge 0 zum ersten Knoten)
+function mk(spec) {
+  const nodes = [{ name: 'root' }], edges = [];
+  for (const [nm, par, len] of spec) { nodes.push({ name: nm }); edges.push({ a: nodes.findIndex(n => n.name === par), b: nodes.length - 1, length: len }); }
+  return { nodes, edges };
+}
+const tipsOf = (t, pos) => new Map(Object.entries(pos).map(([nm, p]) => [t.nodes.findIndex(n => n.name === nm), p]));
+const len = (t, nm) => t.edges.find(e => t.nodes[e.b].name === nm).length;
+
+// Beispiele (Längen in Rasterschritten)
+const CASES = {
+  // gleich lange Klappen, zwei Reihen (wie B1a)
+  Reihen: [[['H', 'root', 0], ['S', 'H', 2], ['hl', 'H', 2], ['hr', 'H', 2], ['t', 'H', 2], ['vl', 'S', 2], ['vr', 'S', 2], ['k', 'S', 2]],
+    { hl: [0, 0], t: [4, 0], hr: [8, 0], vl: [0, 6], k: [4, 6], vr: [8, 6] }, 8, 6],
+  // drei kurze Klappen unten, zwei lange oben, Fluss dazwischen
+  'kurz/lang': [[['A', 'root', 0], ['B', 'A', 1], ['a1', 'A', 1], ['a2', 'A', 1], ['a3', 'A', 1], ['b1', 'B', 2], ['b2', 'B', 2]],
+    { a1: [0, 0], a2: [2, 0], a3: [4, 0], b1: [0, 4], b2: [4, 4] }, 4, 4],
+  // vier kurze unten, zwei dreimal so lange oben
+  'kurz/dreifach': [[['A', 'root', 0], ['B', 'A', 1], ['a1', 'A', 1], ['a2', 'A', 1], ['a3', 'A', 1], ['a4', 'A', 1], ['b1', 'B', 3], ['b2', 'B', 3]],
+    { a1: [0, 0], a2: [2, 0], a3: [4, 0], a4: [6, 0], b1: [0, 5], b2: [6, 5] }, 6, 5],
+  // drei Bänder: kurz – lang – kurz, zwei Flüsse
+  'drei Bänder': [[['A', 'root', 0], ['B', 'A', 1], ['C', 'B', 1], ['a1', 'A', 1], ['a2', 'A', 1], ['a3', 'A', 1], ['b1', 'B', 2], ['b2', 'B', 2], ['c1', 'C', 1], ['c2', 'C', 1], ['c3', 'C', 1]],
+    { a1: [0, 0], a2: [2, 0], a3: [4, 0], b1: [0, 4], b2: [4, 4], c1: [0, 8], c2: [2, 8], c3: [4, 8] }, 4, 8],
+};
+
+for (const [name, [spec, pos, W, H]] of Object.entries(CASES)) test(`B1b2a Raster-Muster ${name}: gültig, auf dem Raster, faltet, Klappenlängen`, () => {
+  const t = mk(spec), tips = tipsOf(t, pos);
+  const r = bpPattern(t, tips, { W, H });
+  assert.ok(r.ok, r.errors.join('; '));
+  const V = r.fold.vertices_coords, E = r.fold.edges_vertices;
+  // Punkte auf dem halben Raster, Falten nur 0°/45°/90°
+  for (const [x, y] of V) for (const c of [(x + 0.5) * W, y * W + H / 2]) assert.ok(Math.abs(c * 2 - Math.round(c * 2)) < 1e-9, `Punkt ${x},${y} nicht auf dem Raster`);
+  E.forEach(([a, b]) => { const ang = (Math.atan2(V[b][1] - V[a][1], V[b][0] - V[a][0]) * 180 / Math.PI + 360) % 45; assert.ok(Math.min(ang, 45 - ang) < 1e-6, 'schräge Falte'); });
+  assert.ok(r.fold.edges_assignment.every(a => a !== 'U'), 'Falte ohne Berg/Tal');
+  // Simulation
+  const sim = foldFlat(r.fold);
+  assert.ok(sim.strain() < 0.02, `Dehnung ${sim.strain()}`);
+  // Klappenlängen: Spitze → Punkt im Abstand der Klappenlänge längs des Randes (Klappenansatz) in der Grundform
+  const vid = p => V.findIndex(v => Math.hypot(v[0] - (p[0] / W - 0.5), v[1] - (p[1] - H / 2) / W) < 1e-9);
+  const X = i => [0, 1, 2].map(k => sim.pos[3 * i + k] * W);
+  for (const [l, q] of tips) {
+    const f = len(t, t.nodes[l].name), tip = vid(q);
+    const hubs = [[f, 0], [-f, 0], [0, f], [0, -f]].map(([dx, dy]) => [q[0] + dx, q[1] + dy]).filter(p => p[0] >= 0 && p[0] <= W && p[1] >= 0 && p[1] <= H && vid(p) >= 0);
+    assert.ok(tip >= 0 && hubs.length, `Klappe ${t.nodes[l].name}: kein Ansatzpunkt`);
+    for (const p of hubs) {
+      const d = Math.hypot(...X(tip).map((c, k) => c - X(vid(p))[k]));
+      assert.ok(Math.abs(d - f) < 0.05 * f, `Klappe ${t.nodes[l].name}: ${d.toFixed(3)} statt ${f}`);
+    }
+  }
+});
+
+test('B1b2a Raster-Muster: gleiches Muster bei jeder Wurzel, lockeres Papier und zu nahe Spitzen werden erkannt', () => {
+  const [spec, pos, W, H] = CASES['kurz/lang'], t = mk(spec), tips = tipsOf(t, pos);
+  const counts = [...tips.keys()].map(root => bpPattern(t, tips, { W, H, root }).fold.edges_vertices.length);
+  assert.ok(counts.every(c => c === counts[0]));
+  // lockerer Rand: oben zwischen zwei kurzen Klappen bleibt Papier übrig
+  const t2 = mk([['A', 'root', 0], ['B', 'A', 1], ['t', 'A', 2], ['al', 'A', 2], ['ar', 'A', 2], ['bl', 'B', 1], ['br', 'B', 1]]);
+  const r2 = bpPattern(t2, tipsOf(t2, { al: [0, 0], t: [4, 0], ar: [8, 0], bl: [0, 5], br: [8, 5] }), { W: 8, H: 5 });
+  assert.ok(!r2.ok && /Rand nicht straff/.test(r2.errors[0]));
+  const r3 = bpPattern(t, tipsOf(t, { ...pos, b1: [0, 3] }), { W, H });
+  assert.ok(!r3.ok && r3.errors.some(e => /zu nah/.test(e)));
+});
