@@ -45,10 +45,17 @@ export class CPView {
       c.addEventListener('pointerdown', e => { e.stopPropagation(); this.onVertex?.(b); });
       this.g.appendChild(c);
     }
+    let x0 = -0.5, x1 = 0.5, y0 = -0.5, y1 = 0.5; // ganzes Blatt zeigen (auch langes Rechteck-Papier)
+    for (const [x, y] of V) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    this.box = { x0, x1, y0, y1 };
     this.resetView();
   }
 
-  resetView() { this.view = { x: -0.6, y: -0.6, w: 1.2, h: 1.2 }; this.apply(); }
+  resetView() {
+    const b = this.box || { x0: -0.5, x1: 0.5, y0: -0.5, y1: 0.5 }, m = 0.1 * Math.max(b.x1 - b.x0, b.y1 - b.y0);
+    this.view = { x: b.x0 - m, y: -b.y1 - m, w: b.x1 - b.x0 + 2 * m, h: b.y1 - b.y0 + 2 * m }; // y gespiegelt (scale(1,-1))
+    this.apply();
+  }
 
   apply() {
     const r = this.svg.getBoundingClientRect();

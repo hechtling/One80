@@ -38,6 +38,17 @@ export const TEMPLATES = {
       fluegel: { label: 'Flügel', min: 0, max: 1.5, step: 0.05, value: 0 },
     },
   },
+  skorpion: {
+    name: 'Skorpion',
+    params: {
+      koerper: { label: 'Körper', min: 0.3, max: 2, step: 0.05, value: 1 },
+      schwanz: { label: 'Schwanz', min: 0, max: 2, step: 0.05, value: 1.2 },
+      kopf: { label: 'Kopf', min: 0.05, max: 0.6, step: 0.05, value: 0.15 },
+      scheren: { label: 'Scheren', min: 0.2, max: 1.5, step: 0.05, value: 0.8 },
+      beine: { label: 'Beine', min: 0.2, max: 1.5, step: 0.05, value: 0.6 },
+      beinpaare: { label: 'Beinpaare', min: 1, max: 4, step: 1, value: 4, count: true },
+    },
+  },
 };
 
 export function defaultParams(template) {
@@ -91,6 +102,17 @@ export function buildTree(template, params) {
     }
     if (p.fluegel > 0) { add(br, p.fluegel, 150, 'Flügel links'); add(br, p.fluegel, 158, 'Flügel rechts'); }
     add(0, p.koerper, 180, 'Hinterleib');
+  } else if (template === 'skorpion') {
+    // Längsachse Schwanz – Hüfte – Bein-Ansätze – Brust – Kopf; Beinpaar 1 vorn, hinterstes an der Hüfte
+    let at = 0;
+    for (let i = p.beinpaare; i >= 1; i--) {
+      if (i < p.beinpaare) at = add(at, p.koerper / p.beinpaare, 0, 'Ansatz ' + i);
+      legPair(at, p.beine, -55 - (p.beinpaare - i) * 22, 'Bein ' + i);
+    }
+    const br = add(at, p.koerper / p.beinpaare, 0, 'Brust');
+    add(br, p.kopf, 0, 'Kopf');
+    legPair(br, p.scheren, 15, 'Schere');
+    if (p.schwanz > 0) add(0, p.schwanz, 120, 'Schwanz');
   } else {
     throw new Error('Unbekannte Vorlage: ' + template);
   }

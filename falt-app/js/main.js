@@ -7,6 +7,7 @@ import { TEMPLATES, buildTree, defaultParams, treeToJSON, treeFromJSON } from '.
 import { TreeView } from './treeview.js';
 import { generateCP } from './generate.js';
 import { treeMakerCP } from './treemaker.js';
+import { gridCP } from './bpgrid.js';
 import { buildShaping, quadrupedHeight } from './shape.js';
 import { buildTreeShaping } from './shapetree.js';
 import { layoutPage, toSVG, toPDF, thumbSVG } from './export.js';
@@ -26,6 +27,7 @@ let shaping = null; // Ausformen (M7): { sh, k, t, play: null | 'step' | 'all' }
 // Ausformen für Baum-Methode-CPs (A2): letztes erzeugtes Muster + alle FOLD-Objekte, die dazu passen
 let treeGen = null; // { g, sh, folds: Set }
 const canTreeShape = f => !!treeGen?.folds.has(f);
+const gridFolds = new WeakSet(); // Raster-CPs (B1a): noch kein Ausformen (B1c)
 
 function showCP(f, rep) {
   cpView.show(f, rep);
@@ -36,14 +38,17 @@ function showCP(f, rep) {
     : `✗ ${rep.bad.length} von ${rep.checked} Knoten nicht flach faltbar – roten Punkt antippen`;
 }
 
+const longPaper = () => fold.vertices_coords.some(v => Math.abs(v[0]) > 0.55 || Math.abs(v[1]) > 0.55);
 function load(f) {
   fold = f;
   shapeStop();
   showCP(fold, checkFoldability(fold));
-  $('#shape-btn').hidden = !(canTreeShape(fold) || quadrupedHeight(fold));
+  $('#shape-btn').hidden = gridFolds.has(fold) || !(canTreeShape(fold) || quadrupedHeight(fold));
   sim = new FoldSim(fold, { watch: true }); // A3: Regler mit Rampe, bei falschem Minimum automatisch neu
   sim.setPercent($('#pct').value / 100);
   view.setModel(sim.pos, sim.tris, fold.edges_vertices.map(([a, b], i) => ({ a, b, asg: fold.edges_assignment[i] })));
+  // langes Papier (z. B. Raster-CP): Kamera auf das ganze Blatt ausrichten
+  if (longPaper()) view.frame(sim.pos);
   $('#title').textContent = fold.frame_title || '';
   const cnt = k => fold.edges_assignment.filter(a => a === k).length;
   $('#cp-info').textContent = `${fold.vertices_coords.length} Punkte · ${cnt('M')} Berg · ${cnt('V')} Tal`;
@@ -239,10 +244,28 @@ const actions = {
   collUpdate: () => collSave(currentId),
   collExport: () => download(coll.exportText(), 'Falt-Sammlung.faltsammlung'),
   collImport: () => $('#coll-file').click(),
-  view: () => { view.resetView(); cpView.resetView(); },
+  view: () => { if (longPaper()) view.frame(sim.pos); else view.resetView(); cpView.resetView(); },
   generate: () => {
     const info = $('#gen-info');
     let note = '';
+    if ($('#gen-grid').checked) {
+      // Raster-Generator (B1a): Box-Pleating, Reihen entlang der Längsachse, Rechteck-Papier
+      try {
+        const g = gridCP(tree, { title: TEMPLATES[tree.template].name + ' (Raster)' }), L = g.layout, f = x => x.toFixed(2);
+        const over = [];
+        for (const r of L.rows) {
+          for (const b of new Set(r.side)) if (L.F - b.len > 0.01) over.push(`${b.name.replace(/ (links|rechts)$/, '')} +${f(L.F - b.len)}`);
+          if (r.center && L.F - r.center.len > 0.01) over.push(`${r.center.name} +${f(L.F - r.center.len)}`);
+        }
+        info.textContent = `Raster ${L.N} × ${Math.round(L.H * L.N)} · Papier 1 : ${f(L.H)} · ${L.rows.length} Reihen · Klappen ${f(L.F)} · Maßstab ${L.s.toFixed(3)}`
+          + (g.stubs ? ` · ${g.stubs} Zusatzklappe${g.stubs > 1 ? 'n' : ''}` : '')
+          + ` · ${g.check.ok ? 'gültig ✓' : 'Fehler ✗'}` + (over.length ? ` · Überschuss (einfalten): ${[...new Set(over)].join(', ')}` : '');
+        treeGen = null; gridFolds.add(g.fold);
+        setPct(0); load(g.fold); setMode('cp');
+        $('#cp-info').textContent += ' · ' + info.textContent;
+      } catch (e) { info.textContent = 'Raster: ' + e.message; }
+      return;
+    }
     if (!($('#gen-simple').checked && tree.template === 'vierbeiner')) {
       // Baum-Methode (M5b): jeder Baum, Ohren/Fühler als eigene Klappen
       try {

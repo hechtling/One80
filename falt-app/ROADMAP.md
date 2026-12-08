@@ -2,7 +2,7 @@
 
 Ziel: Android-Tablet-App, die Origami-Modelle (Tiere) automatisch entwirft,
 das Crease Pattern (CP) erzeugt, prüft und in 3D faltet.
-Stand: M1–M7 umgesetzt, M5 mit allgemeinem Generator nach der Baum-Methode (M5b), Ausformen auch für Baum-Methode-CPs (A2), gerader Körper (A2b), Ausformen-Richtungen bei Extremwerten (A2c), Regler-Simulation robust (A3) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
+Stand: M1–M7 umgesetzt, M5 mit allgemeinem Generator nach der Baum-Methode (M5b), Ausformen auch für Baum-Methode-CPs (A2), gerader Körper (A2b), Ausformen-Richtungen bei Extremwerten (A2c), Regler-Simulation robust (A3), Raster-Generator Reihen-Layout + Skorpion (B1a) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
 
 Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One80). Three.js (3D, in `vendor/`), FOLD-Format. Geometrie bisher eigener Code (rabbit-ear erst bei Bedarf).
 
@@ -78,9 +78,9 @@ Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One
 - **Fertig wenn:** aus der Grundform entsteht ein erkennbares Tier in 3D
 
 ## Übergabe
-- **Letzter Stand:** Branch `claude/skill-roadmap-task-iaj3ur` (A3: Regler-Simulation robust – Rampe + Wächter, alle Vorlagen + 10 Zufallsbäume < 2 %). Neue Sitzung: diesen Branch holen (`git fetch origin <branch> && git merge FETCH_HEAD`), dann weiter mit der ersten offenen Aufgabe unten.
+- **Letzter Stand:** Branch `ccr-da2ef039-m6qlly` (B1a: Raster-Generator Reihen-Layout – alle Falten 0°/45°/90° auf dem Raster, Vorlage Skorpion). Neue Sitzung: diesen Branch holen (`git fetch origin <branch> && git merge FETCH_HEAD`), dann weiter mit der ersten offenen Aufgabe unten.
 - Arbeitsweise: Skill `.claude/skills/weiter/SKILL.md` (Befehl `/weiter`)
-- Tests: `cd falt-app && npm test` (≈ 60 s, alle müssen grün sein)
+- Tests: `cd falt-app && npm test` (≈ 80 s, alle müssen grün sein)
 
 ## Nächste Aufgaben
 Reihenfolge = Priorität. 👤 = nur am Tablet/von Hand möglich (überspringen, nur erinnern).
@@ -105,11 +105,17 @@ Reihenfolge = Priorität. 👤 = nur am Tablet/von Hand möglich (überspringen,
   - Test: `test/regler.test.js` (Vogelbasis + 3 Vorlagen + 10 Zufallsbäume bei schnellem und langsamem Regler < 2 %; ohne Rampe landen Insekt/Zufallsbaum 2 im falschen Minimum und der Wächter rettet sie). Messskript `node tools/simprobe.mjs` (auch „Stopp bei 50 %“ und „zurück auf 0 und wieder 100 %“: alle < 1,1 %, dort griff der Wächter 3× mit Versuch 2). In der App angesehen (Insekt, Regler-Sprung → Grundform, „in Ruhe“).
   - Grenzen: volle Faltung braucht jetzt mind. 600 Lauf-Schritte (am Tablet je nach Muster ~0,5–2 s); Neuversuche dauern länger. Geprüft wird nur bei 100 %; „Grundform aus A2 als Ziel“ nicht nötig gewesen. `npm test` dauert jetzt ≈ 60 s (→ A5).
 - [ ] **B1 Raster-Generator (Box-Pleating):** Muster, deren Falten alle auf einem Raster liegen (0°/45°/90°, Punkte auf Rasterpunkten), damit sie sich von Hand genau vorfalten lassen. Heute liegen bei der Baum-Methode nur 25 % (Vierbeiner), 36 % (Insekt), 61 % (Vogel) der Faltlänge auf 45°-Richtungen. Ziel ist das Niveau von Box-Pleating-Modellen (z. B. Skorpion mit 8 Beinen, Scheren, Schwanz).
-  - [ ] **B1a Reihen-Layout:** Längsachse (Wirbelsäule) des Baums senkrecht in der Mitte, je Beinpaar (bzw. Seitenast-Paar) eine Reihe; Rechteck-Moleküle wie M5, beliebig viele Reihen, Rechteck-Papier. Dazu Vorlage „Skorpion“ (Schwanz, 4 Beinpaare, Scheren, Kopf).
-    - Fertig wenn: Vierbeiner, Vogel, Insekt, Skorpion ergeben gültige CPs, 100 % der Falten auf 0°/45°/90°, alle Punkte auf dem Raster, Simulation < 2 % Dehnung, Klappenlängen in der Grundform stimmen
+  - [x] **B1a Reihen-Layout** – `js/bpgrid.js`, Häkchen „Raster“ im Körperbau-Reiter; neue Vorlage „Skorpion“ (Körper, Schwanz, Kopf, Scheren, Beine, 1–4 Beinpaare) in `js/tree.js`
+    - Längsachse Schwanz/Hinterleib → Kopf/Schnabel senkrecht in der Papiermitte; je Seitenast-Paar (links/rechts, sonst je zwei; Ast mit eigenem Paar wie Insekt-Ansatz = eine Reihe) eine Reihe mit Klappen am linken/rechten Rand und Mittelklappe auf der Mittellinie. Je Reihenabstand zwei Rechteck-Moleküle wie M5. Alle Klappen ¼ Papierbreite (= längste Seitenklappe), kürzere mit Überschuss. Ist Schwanz/Hals weiter als eine Klappe von der ersten/letzten Reihe weg, eigene Reihe mit Zusatzklappen. Begründung (warum nur 45°/90°, keine schrägen Gussets) im Kopf von `bpgrid.js`.
+    - Raster: Reihenabstände auf 1/N gerundet, N = gröbstes aus 8…32 (Vielfaches von 4) mit Abweichung ≤ 1/64 Papierbreite je Körperabschnitt; Punkte exakt auf das Raster gelegt. Berg/Tal: M5-Muster je Reihe (nicht gewendet; „abwechselnd gewendet“ faltet beim Insekt nicht), Reihenlinien und Reihen ohne Körperabschnitt per Suche.
+    - Test: `test/bpgrid.test.js` (Skorpion-Reihen; 4 Vorlagen × 6 Parametersätze: CP gültig, alle Punkte auf dem Raster, alle Falten 0°/45°/90°; 6 Fälle gefaltet: Dehnung < 2 %, je Reihe drei Klappen Länge ¼ zum gemeinsamen Achsenpunkt, Körperabschnitte = Baumlänge · Maßstab). Lokal 28 Zufallsfälle alle gültig, Dehnung ≤ 0,05 %. In der App angesehen (Skorpion: Raster 16 × 46, Papier 1 : 2,88, faltet „in Ruhe“).
+    - Nebenbei: Muster-Ansicht zeigt das ganze Blatt (auch lange Rechtecke), 3D-Kamera bei langem Papier auf das Blatt ausgerichtet; „Ausformen“ bei Raster-CPs ausgeblendet (B1c).
+    - Grenzen: Rechteck-Papier, je Reihe ½ Papierbreite Höhe ⇒ Skorpion 1 : 2,9, Vierbeiner mit Ohren 1 : 1,6. Alle Klappen gleich lang (Skorpion: Beine +0,2 Überschuss, Kopf +0,65). Zusatzklappen: Mittelklappe je innerer Reihe, Zusatzreihe auf langem Schwanz/Hals (Skorpion 6). Klappen mit Unterästen (Ohren am Kopf …) zählen als eine Klappe. Maßstab je Papierbreite (Skorpion 0,31), wegen des Seitenverhältnisses nicht direkt mit der Baum-Methode auf dem Quadrat vergleichbar.
   - [ ] **B1b Quadratisches Papier und verschiedene Klappenlängen:** mehr Spalten bzw. diagonale Achse, damit viele Reihen aufs Quadrat passen; lange Klappen (Scheren, Schwanz) länger als Beine ohne alles auf die längste Klappe auszulegen
     - Fertig wenn: Skorpion auf Quadrat, Maßstab ≥ dem der Baum-Methode, weiter 100 % auf dem Raster
   - [ ] **B1c Ausformen für Raster-CPs** (wie A2, Starrkörper)
+  - [ ] **B1d Raster im Ausdruck:** Rasterlinien dünn mitdrucken (bzw. Rastergröße und Reihenhöhen in Rasterfeldern angeben), damit man das Papier vorab in N Teile falten kann
+    - Fertig wenn: PDF/SVG eines Raster-CPs zeigt N × M Raster, Test prüft Linienanzahl
 - [ ] **B2 Segmente und Plissees:** quer laufende Zusatzfalten über eine Klappe legen (Schwanzsegmente, gestufte Rückenplatten), im CP und in der 3D-Ansicht
   - Fertig wenn: Skorpion-Schwanz mit wählbarer Segmentzahl, CP gültig, Klappenlängen bleiben stimmig
 - [ ] **B3 Ausformen mit Gelenken:** Beine/Scheren an wählbaren Stellen knicken (Knie, Fuß), Körper schließen statt V-Form, Scheren mit zwei Spitzen
