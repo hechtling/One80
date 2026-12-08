@@ -175,3 +175,82 @@ export function gridCP(tree, opts = {}) {
   const stubs = L.rows.reduce((n, r) => n + (r.center ? 0 : 1) + 2 - r.side.length, 0);
   return { fold, layout: L, kind, stubs, check: checkFoldability(fold) };
 }
+
+// ---------- B1b1 – Quadrat-Packing auf dem Raster (Grundlage für Raster-Muster auf quadratischem Papier) ----------
+// Bei Falten unter 0°/45°/90° wird aus dem Kreis einer Klappe (Baum-Methode) ein Quadrat: Scharniere laufen
+// waagrecht/senkrecht, also ist die Bedingung für zwei Spitzen i, j die Maximum-Norm (L∞):
+//   max(|xi − xj|, |yi − yj|) ≥ s · Baumabstand(i, j)
+// Jede Klappe behält ihre eigene Länge (kein Auslegen auf die längste Klappe wie im Reihen-Layout).
+// Gesucht: Spitzen auf Rasterpunkten (k/N) des Einheitsquadrats mit größtem Maßstab s. Spiegelsymmetrisch zur
+// senkrechten Mittellinie, wenn der Baum links/rechts-Paare hat (unpaarige Spitzen dann auf der Mittellinie).
+// Suche: Zufallsstarts + lokale Verbesserung in ganzen Rasterschritten; Gleichstand wird über eine weiche
+// Summe der knappen Paare aufgelöst (schiebt die Spitzen auseinander, bis der Engpass wandert).
+// Messung (Dez. 2026, Standardvorlagen, N = 24): Skorpion 0,194 (Reihen-Layout auf dem Quadrat 0,109,
+// Baum-Methode mit schrägen Falten 0,220); ohne Symmetrie und Raster höchstens ≈ 0,198.
+function lcg(seed) { let x = seed >>> 0 || 1; return () => ((x = (x * 1664525 + 1013904223) >>> 0) / 4294967296); }
+
+export function squarePack(tree, { N = 24, starts = 60, iters = 3000, seed = 7, symmetric = true } = {}) {
+  if (N % 2) throw new Error('Quadrat-Packing: N muss gerade sein');
+  const info = treeInfo(tree), L = info.leaves, n = L.length, names = L.map(l => tree.nodes[l].name);
+  const D = L.map(a => L.map(b => info.dist[a][b]));
+  const partner = nm => names.indexOf(nm.replace(/ links$/, ' rechts'));
+  const mate = names.map(nm => (/ links$/.test(nm) ? partner(nm) : -1));
+  const sym = symmetric && mate.some(m => m >= 0);
+  const isRight = names.map((nm, i) => sym && mate.some(m => m === i));
+  // freie Größen: je Paar die linke Spitze, je unpaarige (bei Symmetrie) nur y
+  const free = []; for (let i = 0; i < n; i++) if (!isRight[i]) free.push({ i, axis: sym && mate[i] < 0 });
+  const expand = v => {
+    const q = new Array(n);
+    free.forEach(({ i, axis }, k) => {
+      q[i] = axis ? [N / 2, v[k][1]] : [v[k][0], v[k][1]];
+      if (sym && mate[i] >= 0) q[mate[i]] = [N - v[k][0], v[k][1]];
+    });
+    return q;
+  };
+  const ratio = (q, i, j) => Math.max(Math.abs(q[i][0] - q[j][0]), Math.abs(q[i][1] - q[j][1])) / N / D[i][j];
+  const score = q => {
+    let s = Infinity, soft = 0;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const r = ratio(q, i, j); if (r < s) s = r; soft += Math.exp(-40 * r); }
+    return [s, -soft];
+  };
+  const better = (a, b) => a[0] > b[0] + 1e-12 || (a[0] > b[0] - 1e-12 && a[1] >= b[1]);
+  const rand = lcg(seed), xMax = sym ? N / 2 : N, clamp = (v, hi) => Math.max(0, Math.min(hi, v));
+  let best = null;
+  for (let st = 0; st < starts; st++) {
+    const v = free.map(({ axis }) => [axis ? N / 2 : Math.floor(rand() * (xMax + 1)), Math.floor(rand() * (N + 1))]);
+    let sc = score(expand(v));
+    for (let it = 0; it < iters; it++) {
+      const k = Math.floor(rand() * free.length), old = v[k].slice(), r = 1 + Math.floor(rand() * 3);
+      if (!free[k].axis) v[k][0] = clamp(v[k][0] + Math.round((rand() * 2 - 1) * r), xMax);
+      v[k][1] = clamp(v[k][1] + Math.round((rand() * 2 - 1) * r), N);
+      const sc2 = score(expand(v));
+      if (better(sc2, sc)) sc = sc2; else v[k] = old;
+    }
+    if (!best || sc[0] > best.sc[0] + 1e-12) best = { sc, v: v.map(p => p.slice()) };
+  }
+  const grid = expand(best.v), s = best.sc[0];
+  const active = [];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (ratio(grid, i, j) < s + 1e-12) active.push([L[i], L[j]]);
+  return {
+    N, s, symmetric: sym, leaves: L, names, grid,
+    pos: new Map(L.map((l, k) => [l, [grid[k][0] / N, grid[k][1] / N]])),
+    flaps: new Map(L.map(l => [l, flapLength(info, l)])), active,
+  };
+}
+function flapLength(info, l) { // Blatt bis zum nächsten Verzweigungsknoten
+  let v = l, from = -1, len = 0;
+  for (;;) {
+    const nx = info.adj[v].filter(([w]) => w !== from);
+    if ((v !== l && info.adj[v].length !== 2) || !nx.length) return len;
+    from = v; len += nx[0][1]; v = nx[0][0];
+  }
+}
+
+// Gröbstes Raster (N = 8, 12 … 32), dessen Maßstab höchstens 3 % unter dem besten liegt: grobe Raster lassen
+// sich von Hand leichter vorfalten.
+export function squarePackAuto(tree, opts = {}) {
+  const all = [];
+  for (let N = 8; N <= 32; N += 4) all.push(squarePack(tree, { ...opts, N }));
+  const top = Math.max(...all.map(p => p.s));
+  return all.find(p => p.s >= 0.97 * top);
+}

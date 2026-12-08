@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTree, TEMPLATES } from '../js/tree.js';
-import { gridCP, spineRows, MAX_ERR } from '../js/bpgrid.js';
+import { gridCP, spineRows, MAX_ERR, squarePack, squarePackAuto } from '../js/bpgrid.js';
+import { treeInfo } from '../js/treemaker.js';
 import { foldFlat } from '../js/sim.js';
 
 // B1a – Raster-Generator (Box-Pleating), Reihen-Layout
@@ -76,3 +77,59 @@ for (const [t, p] of [['vierbeiner', {}], ['vogel', {}], ['insekt', {}], ['skorp
     });
   });
 }
+
+// B1b1 – Quadrat-Packing auf dem Raster (L∞-Bedingung, jede Klappe in eigener Länge)
+function assertSquarePack(tree, p, label) {
+  const info = treeInfo(tree);
+  assert.equal(p.leaves.length, info.leaves.length, label);
+  for (const [x, y] of p.grid) {
+    assert.ok(Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x <= p.N && y >= 0 && y <= p.N, `${label}: Spitze ${x},${y} nicht auf dem Raster`);
+  }
+  const P = p.leaves.map(l => p.pos.get(l));
+  let tight = 0;
+  p.leaves.forEach((a, i) => p.leaves.forEach((b, j) => {
+    if (j <= i) return;
+    const linf = Math.max(Math.abs(P[i][0] - P[j][0]), Math.abs(P[i][1] - P[j][1]));
+    assert.ok(linf >= p.s * info.dist[a][b] - 1e-12, `${label}: ${p.names[i]}–${p.names[j]} zu nah`);
+    if (linf < p.s * info.dist[a][b] + 1e-12) tight++;
+  }));
+  assert.ok(tight >= 1 && tight === p.active.length, `${label}: Engpass-Paare`);
+}
+
+test('Quadrat-Packing: Skorpion auf dem Quadrat, Spitzen auf dem Raster, symmetrisch', () => {
+  const tree = buildTree('skorpion', {}), p = squarePackAuto(tree);
+  assertSquarePack(tree, p, 'Skorpion');
+  // deutlich besser als das Reihen-Layout auf ein Quadrat gezwängt (Maßstab je Papierbreite / Höhe = 0,109)
+  const g = gridCP(tree).layout;
+  assert.ok(g.s / g.H < 0.11);
+  assert.ok(p.s >= 0.19, 'Maßstab ' + p.s);
+  assert.ok(p.N <= 32);
+  // links/rechts gespiegelt, unpaarige Spitzen (Kopf, Schwanz) auf der Mittellinie
+  p.names.forEach((nm, i) => {
+    const q = p.grid[i];
+    if (/ links$/.test(nm)) { const r = p.grid[p.names.indexOf(nm.replace(/links$/, 'rechts'))]; assert.deepEqual(r, [p.N - q[0], q[1]], nm); }
+    if (!/links|rechts/.test(nm)) assert.equal(q[0], p.N / 2, nm);
+  });
+  // verschiedene Klappenlängen bleiben erhalten (Scheren 0,8, Beine 0,6, Schwanz 1,2)
+  const len = nm => p.flaps.get(p.leaves[p.names.indexOf(nm)]);
+  assert.ok(Math.abs(len('Schere links') - 0.8) < 1e-9 && Math.abs(len('Bein 2 links') - 0.6) < 1e-9 && Math.abs(len('Schwanz') - 1.2) < 1e-9);
+  // gleich in jedem Lauf (fester Startwert)
+  assert.deepEqual(squarePackAuto(tree).grid, p.grid);
+});
+
+test('Quadrat-Packing: alle Vorlagen, Zufallsparameter und freier Baum ohne Paare', () => {
+  for (const t of Object.keys(TEMPLATES)) for (const seed of [0, 1, 2]) {
+    const p0 = seed ? randomParams(t, seed) : {}, tree = buildTree(t, p0);
+    const p = squarePack(tree, { N: 16, starts: 20, iters: 1500 });
+    assertSquarePack(tree, p, `${t} ${JSON.stringify(p0)}`);
+    assert.ok(p.symmetric && p.s > 0.1, `${t}: Maßstab ${p.s}`);
+  }
+  // freier Baum (Stern mit 5 Armen verschiedener Länge, keine links/rechts-Namen) ⇒ ohne Symmetrie
+  const nodes = [{ id: 0, name: 'Mitte' }], edges = [];
+  [0.5, 0.7, 0.9, 1.1, 0.3].forEach((l, k) => { nodes.push({ id: k + 1, name: 'Arm ' + k }); edges.push({ a: 0, b: k + 1, length: l }); });
+  const star = { nodes, edges };
+  const p = squarePack(star, { N: 16 });
+  assert.equal(p.symmetric, false);
+  assertSquarePack(star, p, 'Stern');
+  assert.ok(p.s > 0.3, 'Stern Maßstab ' + p.s);
+});

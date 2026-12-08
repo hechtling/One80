@@ -2,7 +2,7 @@
 
 Ziel: Android-Tablet-App, die Origami-Modelle (Tiere) automatisch entwirft,
 das Crease Pattern (CP) erzeugt, prüft und in 3D faltet.
-Stand: M1–M7 umgesetzt, M5 mit allgemeinem Generator nach der Baum-Methode (M5b), Ausformen auch für Baum-Methode-CPs (A2), gerader Körper (A2b), Ausformen-Richtungen bei Extremwerten (A2c), Regler-Simulation robust (A3), Raster-Generator Reihen-Layout + Skorpion (B1a) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
+Stand: M1–M7 umgesetzt, M5 mit allgemeinem Generator nach der Baum-Methode (M5b), Ausformen auch für Baum-Methode-CPs (A2), gerader Körper (A2b), Ausformen-Richtungen bei Extremwerten (A2c), Regler-Simulation robust (A3), Raster-Generator Reihen-Layout + Skorpion (B1a), Quadrat-Packing auf dem Raster (B1b1) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
 
 Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One80). Three.js (3D, in `vendor/`), FOLD-Format. Geometrie bisher eigener Code (rabbit-ear erst bei Bedarf).
 
@@ -78,7 +78,7 @@ Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One
 - **Fertig wenn:** aus der Grundform entsteht ein erkennbares Tier in 3D
 
 ## Übergabe
-- **Letzter Stand:** Branch `ccr-da2ef039-m6qlly` (B1a: Raster-Generator Reihen-Layout – alle Falten 0°/45°/90° auf dem Raster, Vorlage Skorpion). Neue Sitzung: diesen Branch holen (`git fetch origin <branch> && git merge FETCH_HEAD`), dann weiter mit der ersten offenen Aufgabe unten.
+- **Letzter Stand:** Branch `claude/skill-roadmap-task-hmince` (B1b1: Quadrat-Packing auf dem Raster – Skorpion 0,196 auf dem Quadrat; B1b in Teilschritte zerlegt, Kriterium angepasst). Neue Sitzung: diesen Branch holen (`git fetch origin <branch> && git merge FETCH_HEAD`), dann weiter mit der ersten offenen Aufgabe unten.
 - Arbeitsweise: Skill `.claude/skills/weiter/SKILL.md` (Befehl `/weiter`)
 - Tests: `cd falt-app && npm test` (≈ 80 s, alle müssen grün sein)
 
@@ -111,8 +111,17 @@ Reihenfolge = Priorität. 👤 = nur am Tablet/von Hand möglich (überspringen,
     - Test: `test/bpgrid.test.js` (Skorpion-Reihen; 4 Vorlagen × 6 Parametersätze: CP gültig, alle Punkte auf dem Raster, alle Falten 0°/45°/90°; 6 Fälle gefaltet: Dehnung < 2 %, je Reihe drei Klappen Länge ¼ zum gemeinsamen Achsenpunkt, Körperabschnitte = Baumlänge · Maßstab). Lokal 28 Zufallsfälle alle gültig, Dehnung ≤ 0,05 %. In der App angesehen (Skorpion: Raster 16 × 46, Papier 1 : 2,88, faltet „in Ruhe“).
     - Nebenbei: Muster-Ansicht zeigt das ganze Blatt (auch lange Rechtecke), 3D-Kamera bei langem Papier auf das Blatt ausgerichtet; „Ausformen“ bei Raster-CPs ausgeblendet (B1c).
     - Grenzen: Rechteck-Papier, je Reihe ½ Papierbreite Höhe ⇒ Skorpion 1 : 2,9, Vierbeiner mit Ohren 1 : 1,6. Alle Klappen gleich lang (Skorpion: Beine +0,2 Überschuss, Kopf +0,65). Zusatzklappen: Mittelklappe je innerer Reihe, Zusatzreihe auf langem Schwanz/Hals (Skorpion 6). Klappen mit Unterästen (Ohren am Kopf …) zählen als eine Klappe. Maßstab je Papierbreite (Skorpion 0,31), wegen des Seitenverhältnisses nicht direkt mit der Baum-Methode auf dem Quadrat vergleichbar.
-  - [ ] **B1b Quadratisches Papier und verschiedene Klappenlängen:** mehr Spalten bzw. diagonale Achse, damit viele Reihen aufs Quadrat passen; lange Klappen (Scheren, Schwanz) länger als Beine ohne alles auf die längste Klappe auszulegen
-    - Fertig wenn: Skorpion auf Quadrat, Maßstab ≥ dem der Baum-Methode, weiter 100 % auf dem Raster
+  - [ ] **B1b Quadratisches Papier und verschiedene Klappenlängen:** lange Klappen (Scheren, Schwanz) länger als Beine, ohne alles auf die längste Klappe auszulegen; viele Klappen aufs Quadrat
+    - Fertig wenn (angepasst, siehe Messung unter B1b1): Skorpion auf Quadrat, Maßstab ≥ 0,18 (≥ 80 % der Baum-Methode 0,220; heute Reihen-Layout auf dem Quadrat 0,109), weiter 100 % auf dem Raster
+    - Warum nicht mehr „≥ Baum-Methode“: Mit nur 0°/45°/90°-Falten werden Klappen zu Quadraten (Maximum-Norm statt Kreis). Selbst ohne Raster und Symmetrie schafft das beste gefundene Quadrat-Packing für den Skorpion nur ≈ 0,198 < 0,220. Auch mehr Spalten im Reihen-Layout helfen nicht: Ein Rechteck-Molekül mit lauter aktiven Seiten verlangt an allen vier Ecken gleich lange Klappen (halbe Zellbreite), sonst wird eine Diagonale zu kurz.
+    - [x] **B1b1 Quadrat-Packing auf dem Raster** – `squarePack`/`squarePackAuto` in `js/bpgrid.js`
+      - Spitzen auf Rasterpunkten k/N des Quadrats, Bedingung max(|dx|, |dy|) ≥ s · Baumabstand, jede Klappe in eigener Länge; spiegelsymmetrisch (links/rechts-Paare, unpaarige auf der Mittellinie), freie Bäume ohne Paare frei. Suche in ganzen Rasterschritten (Zufallsstarts, fester Startwert); `squarePackAuto` nimmt das gröbste N aus 8…32 mit ≤ 3 % Verlust.
+      - Messung Standardvorlagen: Skorpion 0,196 (N = 12), Vierbeiner 0,313 (16), Vogel 0,263 (8), Insekt 0,217 (8); Baum-Methode 0,220/0,340/0,345/0,260. Rechenzeit 0,6–1,8 s (für die Oberfläche später ggf. weniger Starts).
+      - Test: `test/bpgrid.test.js` „Quadrat-Packing“ (Skorpion ≥ 0,19 auf dem Raster, Bedingung für alle Paare unabhängig nachgerechnet, Spiegelung, Klappenlängen 0,8/0,6/1,2, gleiches Ergebnis bei jedem Lauf; alle Vorlagen × 3 Parametersätze; Stern ohne Paare).
+      - Grenzen: nur das Packing, noch kein Muster. Anordnung anatomisch frei (Skorpion: Beine nicht in Reihenfolge, Kopf innen). Keine Randbedingung gegen „abgeschnittenes“ Papier wie bei der Baum-Methode.
+    - [ ] **B1b2 Muster aus dem Quadrat-Packing:** Scharniere = Höhenlinien (achsparallele Ringe um die Klappen-Quadrate, Flüsse für die inneren Baumkanten), Grate = 45°-Skelett dazwischen; wo zwei Quadrate sich nur teilweise berühren oder Lücken bleiben, Zusatzklappen bzw. Einsätze (wie „Gadgets“ in BP Studio). Ggf. Packing um Bedingungen ergänzen, die das Muster einfach halten (Spitzen auf Rand/Ecken, Paare bündig).
+      - Fertig wenn: Skorpion-CP auf dem Quadrat gültig (`check.js`), 100 % auf dem Raster, faltet mit < 2 % Dehnung, Klappenlängen ±5 %
+    - [ ] **B1b3 Oberfläche:** Häkchen „Raster“ + „Quadrat“ nutzt B1b2, Info zeigt Raster N × N und Maßstab
   - [ ] **B1c Ausformen für Raster-CPs** (wie A2, Starrkörper)
   - [ ] **B1d Raster im Ausdruck:** Rasterlinien dünn mitdrucken (bzw. Rastergröße und Reihenhöhen in Rasterfeldern angeben), damit man das Papier vorab in N Teile falten kann
     - Fertig wenn: PDF/SVG eines Raster-CPs zeigt N × M Raster, Test prüft Linienanzahl
