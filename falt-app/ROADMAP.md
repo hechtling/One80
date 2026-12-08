@@ -2,7 +2,7 @@
 
 Ziel: Android-Tablet-App, die Origami-Modelle (Tiere) automatisch entwirft,
 das Crease Pattern (CP) erzeugt, prüft und in 3D faltet.
-Stand: M1–M7 umgesetzt (M5 als einfache Variante) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
+Stand: M1–M7 umgesetzt (M5 als einfache Variante; allgemeiner Generator M5b in Arbeit) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
 
 Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One80). Three.js (3D, in `vendor/`), FOLD-Format. Geometrie bisher eigener Code (rabbit-ear erst bei Bedarf).
 
@@ -37,7 +37,17 @@ Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One
 - [x] Festes Vierbeiner-Layout: Beine in den Ecken, Schwanz/Kopf Kantenmitte, zwei Rechteck-Moleküle; Klappen = ¼ Papierbreite, Körper = Rest. Quadrat (Körper = ½) oder Rechteck (Körper frei)
 - [x] Körperbau-Reiter: „Muster erzeugen“ (+ Häkchen „Quadrat“) lädt den CP in Muster-Reiter und 3D; zu lange Klappen werden als „Überschuss (einfalten)“ angezeigt
 - Test: `test/generate.test.js` (CP gültig, faltet mit <2 % Dehnung, Spitzen/Hüfte/Schulter an der richtigen Stelle)
-- Fehlt noch: echte Kreis-/Flusspacking-Optimierung mit freier Lage der Spitzen; Moleküle für beliebige Polygone (Universal-/Box-Pleating-Moleküle); unterschiedliche Klappenlängen ohne Überschuss; eigene Klappen für Ohren; andere Vorlagen (Vogel, Insekt); Spitzen zeigen in der Grundform noch alle zur Mitte (Ausklappen → M7)
+- Fehlt noch: Moleküle für beliebige Polygone ohne Stubs; Spitzen zeigen in der Grundform noch alle zur Mitte (Ausklappen → M7)
+
+### M5b – Allgemeiner Generator nach der Baum-Methode 🟡 (in Arbeit, `js/treemaker.js`, noch nicht in der Oberfläche)
+- [x] Schritt 1: Baum → Pfadlängen zwischen allen Knoten, Klappen = Blatt bis Verzweigung (Ohren eigene Klappen)
+- [x] Schritt 2: Packing im Einheitsquadrat: Straf-Gradienten-Verfahren (Soft-Min) mit 24 Startpunkten, Randvorliebe, Ecken bevorzugt; danach Gauß-Newton, bis die aktiven Paare exakt gleich sind. Zusätzlich Spiegel-Bedingungen an den Papierkanten (sonst wird Papier „abgeschnitten“). Flüsse stecken in den Baumpfaden.
+- [x] Schritt 3: Aktive Pfade (|qi−qj| = s·dij) → Polygone; Ecken, Randlücken und Polygone werden mit Stubs (Zusatzklappen) zerlegt, bis alles aktive Dreiecke sind (Vierecke: Stub zu allen vier Ecken aktiv, sonst Max-Min-Stub)
+- [x] Schritt 4: Hasenohr-Molekül je Dreieck (Grate zum Inkreismittelpunkt, Scharniere senkrecht zu den Seiten an jedem Verzweigungsknoten, an Graten gespiegelt) → Kawasaki überall erfüllt; Berg/Tal per Constraint-Propagation (alle lokal flach faltbaren Zuordnungen je Knoten) mit Standardmuster einachsiger Grundformen (Grate Berg, Achsen Tal, Ausnahmen nur an inneren Punkten)
+- [x] Test `test/treemaker.test.js`: Packing hält alle Abstände ein (3 Vorlagen + 2 Zufallsbäume); Sterne (4 gleiche, 3 gleiche, ungleich mit Stub): aktive Dreiecke exakt, CP gültig, Simulation < 2 % Dehnung, Klappenlängen in der Grundform ±5 %
+- Grenzen (Stand jetzt): Für die drei Vorlagen klappt die Kette noch nicht: viele (teils winzige) Stubs, die Berg/Tal-Suche findet keine bzw. keine physikalisch faltbare Lösung (Simulation bleibt hängen), teils bricht die Zerlegung ab. Darum nutzt „Muster erzeugen“ weiter das feste Vierbeiner-Layout; Ausformen (M7) bleibt dafür unverändert.
+- Nächste Schritte: (a) Box-Pleating-Variante: Blattpunkte auf Raster, Rand-Lücken über Packing schließen statt Stubs; (b) Berg/Tal aus der Schichtung der Grundform berechnen statt suchen; (c) danach Oberfläche umstellen (alter Generator als Rückfall), Vogel/Insekt freigeben
+
 - **Fertig wenn:** einfacher Vierbeiner-Baum ergibt gültigen CP, der sich zur Grundform faltet
 
 ## M6 – Ausdruck & Sammlung ✅
