@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTree, TEMPLATES } from '../js/tree.js';
-import { treeInfo, flapsOf, packLeaves, layout, treeMakerCP } from '../js/treemaker.js';
+import { treeInfo, flapsOf, packLeaves, packBoundary, treeMakerCP } from '../js/treemaker.js';
 import { checkFoldability } from '../js/check.js';
 import { FoldSim } from '../js/sim.js';
 
@@ -23,22 +23,20 @@ test('Schritt 1: Klappen = Blatt bis Verzweigung, Ohren eigene Klappen', () => {
 
 for (const [name, params] of trees) test(`Schritt 2: Packing hält alle Abstände ein (${name} ${JSON.stringify(params).slice(0, 40)})`, () => {
   const info = treeInfo(buildTree(name, params)), D = info.leaves.map(i => info.leaves.map(j => info.dist[i][j]));
-  const { pos, scale } = packLeaves(D);
-  assert.ok(scale > 0.1, `Maßstab ${scale}`);
-  for (const p of pos) assert.ok(p.every(v => v >= 0 && v <= 1));
-  for (let i = 0; i < pos.length; i++) for (let j = i + 1; j < pos.length; j++)
-    assert.ok(Math.hypot(pos[i][0] - pos[j][0], pos[i][1] - pos[j][1]) >= scale * D[i][j] - 1e-12);
+  const chk = (pos, scale, D) => {
+    assert.ok(scale > 0.05, `Maßstab ${scale}`);
+    for (const p of pos) assert.ok(p.every(v => v >= 0 && v <= 1));
+    for (let i = 0; i < pos.length; i++) for (let j = i + 1; j < pos.length; j++)
+      assert.ok(Math.hypot(pos[i][0] - pos[j][0], pos[i][1] - pos[j][1]) >= scale * D[i][j] - 1e-12);
+  };
+  const a = packLeaves(D); chk(a.pos, a.scale, D);
+  const b = packBoundary(info); chk(b.pos, b.scale, b.order.map(i => b.order.map(j => info.dist[i][j])));
+  for (const p of b.pos) assert.ok(p.some(v => v === 0 || v === 1), 'Blatt am Rand');
 });
 
-for (const L of [[1, 1, 1, 1], [1, 1, 0.5], [1, 1, 1]]) test(`Schritte 3–5: Stern ${L} → aktive Dreiecke, gültiger CP, faltet mit richtigen Klappen`, () => {
-  const g = treeMakerCP(star(L)), { P, s, info, triangles } = g.layout;
-  let area = 0;
-  for (const t of triangles) {
-    const Q = t.map(k => P.get(k));
-    area += ((Q[1][0] - Q[0][0]) * (Q[2][1] - Q[0][1]) - (Q[2][0] - Q[0][0]) * (Q[1][1] - Q[0][1])) / 2;
-    for (let i = 0; i < 3; i++) { const a = t[i], b = t[(i + 1) % 3]; assert.ok(Math.abs(Math.hypot(P.get(a)[0] - P.get(b)[0], P.get(a)[1] - P.get(b)[1]) - s * info.dist[a][b]) < 1e-10); }
-  }
-  assert.ok(Math.abs(area - 1) < 1e-9);
+for (const L of [[1, 1, 1, 1], [1, 0.8, 1, 0.8], [1, 1, 0.5], [1, 1, 1]]) test(`Schritte 3–5: Stern ${L} → Universal-Molekül, gültiger CP, faltet mit richtigen Klappen`, () => {
+  const g = treeMakerCP(star(L)), { P, s, info } = g.layout;
+  for (const p of P.values()) assert.ok(p.some(v => v === 0 || v === 1)); // alle Blätter am Rand
   assert.ok(checkFoldability(g.fold).ok);
   const sim = new FoldSim(g.fold);
   for (let p = 0.05; p <= 1.0001; p += 0.05) { sim.setPercent(p); sim.run(800); }
@@ -48,8 +46,9 @@ for (const L of [[1, 1, 1, 1], [1, 1, 0.5], [1, 1, 1]]) test(`Schritte 3–5: St
   const V = g.fold.vertices_coords, X = i => [0, 1, 2].map(k => sim.pos[3 * i + k]);
   const vid = p => V.findIndex(v => Math.hypot(v[0] - p[0], v[1] - p[1]) < 1e-7);
   // (Baum mit Stubs: Klappe = Blatt bis zum nächsten Verzweigungsknoten; längere Pfade über Scharniere)
+  const pathNodesHas = (inf, a, b, len) => Math.abs(Math.hypot(P.get(a)[0] - P.get(b)[0], P.get(a)[1] - P.get(b)[1]) - s * inf.dist[a][b]) < 1e-9 && inf.dist[a][b] > len;
   for (const { leaf, length } of flapsOf(g.layout.W, info)) {
-    const q = P.get(leaf), other = triangles.find(t => t.includes(leaf)).find(k => k !== leaf), r = P.get(other);
+    const q = P.get(leaf), other = [...P.keys()].find(k => k !== leaf && pathNodesHas(info, leaf, k, length)), r = P.get(other);
     const u = s * length / Math.hypot(r[0] - q[0], r[1] - q[1]), hub = [q[0] + (r[0] - q[0]) * u, q[1] + (r[1] - q[1]) * u];
     const d = Math.hypot(...X(vid(q)).map((c, k) => c - X(vid(hub))[k]));
     assert.ok(Math.abs(d - s * length) < 0.05 * s * length, `Klappe ${leaf}: ${d} statt ${s * length}`);

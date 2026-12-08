@@ -144,100 +144,78 @@ function solve(A, b) {
   return b.map((v, i) => v / A[i][i]);
 }
 
-// ---------- 3. Aktive Pfade, Polygone, Stubs ----------
+// ---------- 3. Rand-Layout: alle Blätter auf dem Papierrand, Lücken mit Rand-Stubs schließen ----------
+// Liegen alle Blätter am Rand (in Baumreihenfolge), sind alle Höhenlinien der Grundform offen; das
+// Universal-Molekül (Schritt 4) braucht dann keine inneren Stubs und Berg/Tal folgt dem Standardmuster.
 function workTree(tree) {
   return { nodes: tree.nodes.map(n => ({ name: n.name })), edges: tree.edges.map(e => ({ a: e.a, b: e.b, length: e.length })) };
 }
+const PERIM = p => { const [x, y] = p; return y < EPS ? x : x > 1 - EPS ? 1 + y : y > 1 - EPS ? 3 - x : x < EPS ? 4 - y : -1; };
+const AT = t => { t = ((t % 4) + 4) % 4; const k = Math.floor(t), f = t - k; return [[f, 0], [1, f], [1 - f, 1], [0, 1 - f]][k]; };
+const TAN = t => [[1, 0], [0, 1], [-1, 0], [0, -1]][Math.floor(((t % 4) + 4) % 4)];
 
-// Baumabstand von einem Punkt t = (Kante k, Anteil lam) zum Knoten v
+// Blätter in Baumreihenfolge (Tiefensuche, Kinder zufällig gemischt)
+function dfsOrder(info, rand) {
+  const out = [], seen = new Set();
+  const go = v => { seen.add(v); if (info.adj[v].length === 1 && out.length + seen.size > 1) out.push(v);
+    const nb = info.adj[v].map(x => x[0]).filter(w => !seen.has(w)).sort(() => rand() - 0.5); nb.forEach(go); };
+  go(info.leaves[0]);
+  if (!out.includes(info.leaves[0])) out.unshift(info.leaves[0]);
+  return out;
+}
+
+// Packing auf dem Rand: Parameter t ∈ [0,4) je Blatt, Soft-Min-Gradient, viele Starts
+export function packBoundary(info, { starts = 30, iters = 500, seed = 7 } = {}) {
+  const rand = rng(seed);
+  let best = null;
+  for (let st = 0; st < starts; st++) {
+    const order = dfsOrder(info, rand), n = order.length;
+    const D = order.map(i => order.map(j => info.dist[i][j])), C = consOf(n);
+    const gaps = order.map((v, i) => D[i][(i + 1) % n]), tot = gaps.reduce((a, b) => a + b, 0);
+    let acc = rand() * 4, t = gaps.map(g => { const v = acc; acc += 4 * g / tot; return v; });
+    let step = 0.03;
+    for (let it = 0; it < iters; it++) {
+      const q = t.map(AT), v = C.map(c => cVal(q, D, c)), m = Math.min(...v), beta = 30 + it;
+      const g = t.map(() => 0); let Z = 0;
+      const w = v.map(x => { const y = Math.exp(-beta * (x - m) / m); Z += y; return y; });
+      C.forEach((c, k) => { if (w[k] / Z < 1e-6) return; const [gi, gj] = cGrad(q, D, c), ti = TAN(t[c[0]]), tj = TAN(t[c[1]]);
+        g[c[0]] += w[k] / Z * (gi[0] * ti[0] + gi[1] * ti[1]); g[c[1]] += w[k] / Z * (gj[0] * tj[0] + gj[1] * tj[1]); });
+      const gn = Math.max(1e-12, ...g.map(Math.abs));
+      // Ecken anziehen (Ecke = Blatt spart Stubs)
+      t = t.map((x, i) => { const r = Math.round(x), y = x + step * g[i] / gn; return Math.abs(y - r) < 0.01 * (it / iters) ? r : y; });
+      step *= 0.993;
+    }
+    const pos = t.map(AT), s = minRatio(pos, D, C);
+    if (!best || s > best.scale) best = { order, pos, scale: s, D, C };
+  }
+  let r = polish(best.D, best.pos, best.C);
+  for (const c of [[0, 0], [1, 0], [1, 1], [0, 1]]) { // nahes Blatt in die Ecke, wenn der Maßstab kaum leidet
+    if (r.pos.some(p => p[0] === c[0] && p[1] === c[1])) continue;
+    const k = r.pos.map((p, i) => [Math.hypot(p[0] - c[0], p[1] - c[1]), i]).sort((a, b) => a[0] - b[0])[0][1];
+    const q = r.pos.map(p => p.slice()); q[k] = c.slice();
+    const r2 = polish(best.D, q, best.C);
+    if (r2.scale >= r.scale * 0.94) r = r2;
+  }
+  return { order: best.order, pos: r.pos, scale: r.scale };
+}
+
+// Baumpunkt in Abstand x von a auf dem Pfad a→b als (Kante, Anteil)
+function pointOnPath(info, W, a, b, x) {
+  const nodes = [a, ...pathNodes(info, a, b).map(v => v[0]), b];
+  for (let i = 0; i < nodes.length - 1; i++) {
+    const u = nodes[i], v = nodes[i + 1], du = info.dist[a][u], dv = info.dist[a][v];
+    if (x <= dv + 1e-12 || i === nodes.length - 2) {
+      const k = W.edges.findIndex(e => (e.a === u && e.b === v) || (e.a === v && e.b === u)), e = W.edges[k];
+      const f = Math.min(1, Math.max(0, (x - du) / (dv - du)));
+      return { k, lam: e.a === u ? f : 1 - f };
+    }
+  }
+}
 const dT = (info, W, k, lam, v) => { const e = W.edges[k]; return Math.min(info.dist[e.a][v] + lam * e.length, info.dist[e.b][v] + (1 - lam) * e.length); };
 
-// Bester Stub: maximiere ℓ = min_k (|p − qk|/s − dT(t, k)) über Parameter x (p = pos(x), t auf Kante k)
-// Mustersuche je Baumkante, danach exakt per Newton auf den aktiven Bedingungen.
-function bestStub(pos, nx, inside, P, info, W, s, starts = [Array(nx).fill(0.5)], corners = null) {
-  const pts = corners ? corners.map(k => [k, P.get(k)]) : [...P.entries()];
-  // Kandidaten-Kanten: bei Polygonen nur der Teilbaum, den die Ecken aufspannen
-  const onSub = corners && new Set(corners.flatMap(a => corners.flatMap(b => [a, ...pathNodes(info, a, b).map(v => v[0]), b])));
-  const edgeOk = k => !onSub || (onSub.has(W.edges[k].a) && onSub.has(W.edges[k].b));
-  const terms = (x, k) => { const p = pos(x), lam = x[nx]; return pts.map(([v, q]) => Math.hypot(p[0] - q[0], p[1] - q[1]) / s - dT(info, W, k, lam, v)); };
-  const val = (x, k) => Math.min(...terms(x, k));
-  const ok = x => x[nx] >= 0 && x[nx] <= 1 && inside(x);
-  const dirs = [];
-  for (let m = 0; m < 3 ** (nx + 1); m++) { const d = []; let r = m; for (let i = 0; i <= nx; i++) { d.push((r % 3) - 1); r = Math.floor(r / 3); } if (d.some(Boolean)) dirs.push(d); }
-  let best = null;
-  for (let k = 0; k < W.edges.length; k++) for (const lam0 of [0.05, 0.5, 0.95]) for (const x0 of starts) {
-    if (!edgeOk(k)) continue;
-    let x = [...x0, lam0];
-    if (!ok(x)) continue;
-    let v = val(x, k), h = 0.1;
-    for (let it = 0; h > 1e-8 && it < 3000; it++) {
-      let moved = false;
-      for (const d of dirs) { const y = x.map((c, i) => c + d[i] * h); if (!ok(y)) continue; const w = val(y, k); if (w > v + 1e-15) { x = y; v = w; moved = true; break; } }
-      if (!moved) h /= 2;
-    }
-    if (!best || v > best.len + 1e-12) best = { x, k, len: v };
-  }
-  if (!best) throw new Error('Kein Startpunkt für Stub (' + nx + ')');
-  // exakt: λ an 0/1 einrasten, dann Newton auf (x…, ℓ) mit allen fast aktiven Termen
-  const { k } = best, Lk = W.edges[k].length; // nahe an einem Knoten → einrasten (sonst fast doppelte Scharniere)
-  const refine = (x0, snap) => {
-    let x = x0.slice(), len;
-    if (snap) { if (x[nx] * Lk < SNAP) x[nx] = 0; else if ((1 - x[nx]) * Lk < SNAP) x[nx] = 1; else return null; }
-    const free = x.map((c, i) => i < nx || (c > 0 && c < 1));
-    len = val(x, k);
-    const act = terms(x, k).map((t, i) => [t, i]).filter(([t]) => t < len + 1e-6).map(([, i]) => i);
-    for (let it = 0; it < 40; it++) {
-      const T = terms(x, k), R = act.map(i => T[i] - len);
-      if (Math.max(...R.map(Math.abs)) < 1e-14) break;
-      const J = act.map(() => []);
-      x.forEach((c, j) => { if (!free[j]) return; const y = x.slice(); y[j] += 1e-7; const T2 = terms(y, k); act.forEach((i, r) => J[r].push((T2[i] - T[i]) / 1e-7)); });
-      J.forEach(row => row.push(-1));
-      const dx = minNorm(J, R); if (!dx) break;
-      let c = 0; const y = x.map((v, j) => (free[j] ? v - dx[c++] : v));
-      if (!ok(y)) break;
-      x = y; len -= dx[c];
-    }
-    len = val(x, k); // exakt: kleinster Term (andere Terme ≥ ℓ)
-    return ok(x) && len >= 0 ? { x, len } : null;
-  };
-  const r = refine(best.x, true) || refine(best.x, false);
-  if (!r) throw new Error('Stub nicht bestimmbar');
-  const { x, len } = r, p = pos(x), lam = x[nx];
-  for (const [v, q] of P) if (Math.hypot(p[0] - q[0], p[1] - q[1]) / s - dT(info, W, k, lam, v) < len - 1e-9) throw new Error('Stub verletzt Abstand');
-  return { p, k, lam, len };
-}
-
-// Viereck: Stub, der zu allen vier Ecken aktiv ist (zerlegt in vier Dreiecke); Newton je Baumkante
-function quadStub(face, P, info, W, s) {
-  const ps = face.map(k => P.get(k)), cen = [0, 1].map(c => ps.reduce((a, p) => a + p[c], 0) / 4);
-  const sub = new Set(face.flatMap(a => face.flatMap(b => [a, ...pathNodes(info, a, b).map(v => v[0]), b])));
-  let best = null;
-  for (let k = 0; k < W.edges.length; k++) {
-    if (!sub.has(W.edges[k].a) || !sub.has(W.edges[k].b)) continue;
-    for (const lam0 of [0.1, 0.5, 0.9]) {
-      let x = [...cen, lam0, 0.05];
-      for (let it = 0; it < 60; it++) {
-        const R = face.map(v => { const q = P.get(v); return Math.hypot(x[0] - q[0], x[1] - q[1]) / s - dT(info, W, k, x[2], v) - x[3]; });
-        if (Math.max(...R.map(Math.abs)) < 1e-14) break;
-        const J = face.map(v => { const q = P.get(v), d = Math.hypot(x[0] - q[0], x[1] - q[1]) || 1e-12, h = 1e-7;
-          return [(x[0] - q[0]) / d / s, (x[1] - q[1]) / d / s, -(dT(info, W, k, x[2] + h, v) - dT(info, W, k, x[2] - h, v)) / (2 * h), -1]; });
-        const dx = solve(J, R); if (!dx) break;
-        x = x.map((v, i) => v - dx[i]);
-      }
-      const R = face.map(v => { const q = P.get(v); return Math.hypot(x[0] - q[0], x[1] - q[1]) / s - dT(info, W, k, x[2], v) - x[3]; });
-      if (!(Math.max(...R.map(Math.abs)) < 1e-12) || x[2] < -1e-12 || x[2] > 1 + 1e-12 || x[3] < 0 || !inPoly([x[0], x[1]], ps)) continue;
-      const lam = Math.min(1, Math.max(0, x[2])), Lk = W.edges[k].length;
-      if ((lam > 0 && lam * Lk < SNAP) || (lam < 1 && (1 - lam) * Lk < SNAP)) continue;
-      if ([...P].some(([v, q]) => Math.hypot(x[0] - q[0], x[1] - q[1]) / s - dT(info, W, k, lam, v) < x[3] - 1e-9)) continue;
-      if (!best || x[3] > best.len) best = { p: [x[0], x[1]], k, lam: lam < 1e-9 ? 0 : lam > 1 - 1e-9 ? 1 : lam, len: x[3] };
-    }
-  }
-  return best;
-}
-
-// Stub einhängen (ggf. Kante teilen)
 function insertStub(W, { k, lam, len }) {
   const e = W.edges[k];
+  if (lam * e.length < SNAP) lam = 0; else if ((1 - lam) * e.length < SNAP) lam = 1;
   let t = lam === 0 ? e.a : lam === 1 ? e.b : -1;
   if (t < 0) {
     t = W.nodes.length; W.nodes.push({ name: 'Ansatz' });
@@ -248,152 +226,168 @@ function insertStub(W, { k, lam, len }) {
   W.edges.push({ a: t, b: id, length: len });
   return id;
 }
-
 const isActive = (a, b, d, s) => Math.abs(Math.hypot(a[0] - b[0], a[1] - b[1]) - s * d) < 1e-10;
-
-function activeEdges(P, info, s) {
-  const ids = [...P.keys()], E = [];
-  for (let x = 0; x < ids.length; x++) for (let y = x + 1; y < ids.length; y++) {
-    const a = ids[x], b = ids[y];
-    if (isActive(P.get(a), P.get(b), info.dist[a][b], s)) E.push([a, b]);
-  }
-  const on = (p, a, b) => Math.abs(Math.hypot(p[0] - a[0], p[1] - a[1]) + Math.hypot(p[0] - b[0], p[1] - b[1]) - Math.hypot(b[0] - a[0], b[1] - a[1])) < 1e-9;
-  const keep = E.filter(([a, b]) => !ids.some(c => c !== a && c !== b && on(P.get(c), P.get(a), P.get(b))));
-  const out = [];
-  for (const e of keep.sort((u, v) => dist2(P, u) - dist2(P, v))) if (!out.some(f => crosses(P, e, f))) out.push(e);
-  return out;
-}
-const dist2 = (P, [a, b]) => Math.hypot(P.get(a)[0] - P.get(b)[0], P.get(a)[1] - P.get(b)[1]);
-function crosses(P, [a, b], [c, d]) {
-  if (a === c || a === d || b === c || b === d) return false;
-  const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
-  const A = P.get(a), B = P.get(b), C = P.get(c), Dd = P.get(d);
-  return o(A, B, C) * o(A, B, Dd) < 0 && o(C, Dd, A) * o(C, Dd, B) < 0;
-}
-
-// Flächen des planaren Graphen (innen, gegen den Uhrzeigersinn)
-function facesOf(P, E) {
-  const nb = new Map();
-  for (const [a, b] of E) { (nb.get(a) || nb.set(a, []).get(a)).push(b); (nb.get(b) || nb.set(b, []).get(b)).push(a); }
-  const ang = (a, b) => Math.atan2(P.get(b)[1] - P.get(a)[1], P.get(b)[0] - P.get(a)[0]);
-  for (const [a, l] of nb) l.sort((x, y) => ang(a, x) - ang(a, y));
-  const seen = new Set(), faces = [];
-  for (const [a, b] of E) for (const [u0, v0] of [[a, b], [b, a]]) {
-    if (seen.has(u0 + ',' + v0)) continue;
-    const f = []; let u = u0, v = v0;
-    while (!seen.has(u + ',' + v)) {
-      seen.add(u + ',' + v); f.push(u);
-      const l = nb.get(v), i = l.indexOf(u), w = l[(i - 1 + l.length) % l.length];
-      u = v; v = w;
-    }
-    if (polyArea(f.map(x => P.get(x))) > 1e-12) faces.push(f);
-  }
-  return faces;
-}
-// Startpunkte im (evtl. nicht konvexen) Polygon: Rasterpunkte mit größtem Randabstand
-function innerStarts(ps) {
-  const xs = ps.map(p => p[0]), ys = ps.map(p => p[1]), c = [];
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  for (let i = 1; i < 24; i++) for (let j = 1; j < 24; j++) {
-    const p = [x0 + (x1 - x0) * i / 24, y0 + (y1 - y0) * j / 24];
-    if (inPoly(p, ps)) c.push([Math.min(...ps.map((a, k) => segDist(p, a, ps[(k + 1) % ps.length]))), p]);
-  }
-  c.sort((a, b) => b[0] - a[0]);
-  return c.filter((x, i) => i === 0 || i === Math.floor(c.length / 3)).map(x => x[1]);
-}
-function polyArea(ps) { let A = 0; ps.forEach((p, i) => { const q = ps[(i + 1) % ps.length]; A += p[0] * q[1] - q[0] * p[1]; }); return A / 2; }
-function inPoly(p, ps) { // Strahltest, nicht konvexe Polygone erlaubt; Punkte nahe am Rand zählen nicht
-  let c = false;
-  for (let i = 0; i < ps.length; i++) {
-    const a = ps[i], b = ps[(i + 1) % ps.length];
-    if (segDist(p, a, b) < 1e-9) return false;
-    if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1])) c = !c;
-  }
-  return c;
-}
-
-const PERIM = p => { const [x, y] = p; return y < EPS ? x : x > 1 - EPS ? 1 + y : y > 1 - EPS ? 3 - x : x < EPS ? 4 - y : -1; };
 
 export function layout(tree, opts = {}) {
   const W = workTree(tree);
   let info = treeInfo(W);
-  const leaves = info.leaves, D = leaves.map(i => leaves.map(j => info.dist[i][j]));
-  const pk = packLeaves(D, opts);
-  const s = pk.scale, P = new Map(leaves.map((l, k) => [l, pk.pos[k]]));
-  const add = st => { if (st.len < -1e-9) throw new Error('Stub mit negativer Länge'); st.len = Math.max(0, st.len); P.set(insertStub(W, st), st.p); info = treeInfo(W); };
-  // Papierecken
-  for (const c of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
-    if ([...P.values()].some(p => Math.hypot(p[0] - c[0], p[1] - c[1]) < 1e-9)) continue;
-    add(bestStub(() => c, 0, () => true, P, info, W, s));
-  }
-  // Rand: aufeinanderfolgende Randpunkte müssen aktiv sein
+  const pk = packBoundary(info, opts);
+  const s = pk.scale, P = new Map(pk.order.map((l, k) => [l, pk.pos[k]]));
+  const slack = (p, k, lam, len) => Math.min(...[...P].map(([v, q]) => Math.hypot(p[0] - q[0], p[1] - q[1]) / s - dT(info, W, k, lam, v) - len));
+  const add = (p, st) => { P.set(insertStub(W, st), p); info = treeInfo(W); };
+  // Ansatz nicht innerhalb einer Blattkante (sonst würde eine Klappe geteilt): dort nur am inneren Ende
+  const leafEnd = k => { const e = W.edges[k]; return info.adj[e.a].length === 1 ? 'a' : info.adj[e.b].length === 1 ? 'b' : null; };
+  const allowed = (k, lam) => { const l = leafEnd(k); return !l || (l === 'a' ? lam === 1 : lam === 0); };
   for (let guard = 0; ; guard++) {
-    const B = [...P.entries()].filter(([, p]) => PERIM(p) >= 0).sort((u, v) => PERIM(u[1]) - PERIM(v[1]));
-    const gap = B.map(([a, p], i) => [a, B[(i + 1) % B.length][0], p, B[(i + 1) % B.length][1]])
-      .find(([a, b, p, q]) => !isActive(p, q, info.dist[a][b], s));
-    if (!gap) break;
-    if (guard > 40) throw new Error('Rand lässt sich nicht schließen');
-    const [, , A, Bp] = gap;
-    add(bestStub(x => [A[0] + (Bp[0] - A[0]) * x[0], A[1] + (Bp[1] - A[1]) * x[0]], 1, x => x[0] > 1e-6 && x[0] < 1 - 1e-6, P, info, W, s));
+    if (guard > 60) throw new Error('Rand lässt sich nicht schließen');
+    const B = [...P.entries()].sort((u, v) => PERIM(u[1]) - PERIM(v[1]));
+    // Lücke: Nachbarn nicht aktiv oder eine Papierecke dazwischen (sonst wäre die Ecke abgeschnitten)
+    const gi = B.findIndex(([a, p], i) => { const [b, q] = B[(i + 1) % B.length]; let ta = PERIM(p), tb = PERIM(q); if (tb <= ta) tb += 4;
+      return Math.floor(ta + 1e-12) + 1 < tb - 1e-12 || !isActive(p, q, info.dist[a][b], s); });
+    if (gi < 0) break;
+    const [a, A] = B[gi], [b, Bq] = B[(gi + 1) % B.length], ta = PERIM(A);
+    let tb = PERIM(Bq); if (tb <= ta) tb += 4;
+    const corner = Math.floor(ta + 1e-12) + 1;
+    if (corner < tb - 1e-12) { // Ecke dazwischen: Ecken-Stub mit größter Länge (Baumpunkt frei)
+      const c = AT(corner);
+      let best = null;
+      for (let k = 0; k < W.edges.length; k++) {
+        let lo = 0, hi = 1; const f = lam => slack(c, k, lam, 0);
+        for (let it = 0; it < 100; it++) { const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3; if (f(m1) < f(m2)) lo = m1; else hi = m2; }
+        for (const lam of [0, 1, (lo + hi) / 2]) { if (!allowed(k, lam)) continue; const v = f(lam); if (!best || v > best.len + 1e-12) best = { k, lam, len: v }; }
+      }
+      if (best.len < -1e-9) throw new Error('Ecke abgeschnitten');
+      best.len = Math.max(0, best.len);
+      add(c, best); continue;
+    }
+    // gleiche Seite: Stub zu a und b aktiv, Ansatz auf dem Pfad a→b (Knoten bevorzugt)
+    const Dab = info.dist[a][b], len = (Math.hypot(Bq[0] - A[0], Bq[1] - A[1]) / s - Dab) / 2;
+    const xs = [...pathNodes(info, a, b).map(v => v[1]), ...Array.from({ length: 41 }, (_, i) => Dab * i / 40)];
+    let best = null;
+    for (const x of xs) {
+      const st = pointOnPath(info, W, a, b, x), u = s * (x + len) / Math.hypot(Bq[0] - A[0], Bq[1] - A[1]);
+      const p = [A[0] + (Bq[0] - A[0]) * u, A[1] + (Bq[1] - A[1]) * u];
+      if (!allowed(st.k, st.lam)) continue;
+      const sl = slack(p, st.k, st.lam, len), node = st.lam === 0 || st.lam === 1;
+      const score = sl + (node ? 1e-3 : 0);
+      if (sl > -1e-9 && (!best || score > best.score)) best = { p, ...st, len, score };
+    }
+    if (!best) throw new Error('Randlücke nicht schließbar');
+    add(best.p, best);
   }
-  // Polygone mit Stubs in Dreiecke zerlegen
-  let faces;
-  for (let guard = 0; ; guard++) {
-    faces = facesOf(P, activeEdges(P, info, s));
-    const big = faces.find(f => f.length > 3);
-    if (!big) break;
-    if (guard > 60) throw new Error('Zerlegung in Dreiecke gelingt nicht');
-
-    const ps = big.map(k => P.get(k));
-    const q4 = big.length === 4 && quadStub(big, P, info, W, s);
-    if (q4) { add(q4); continue; }
-    let st;
-    try { st = bestStub(x => [x[0], x[1]], 2, x => inPoly(x, ps), P, info, W, s, innerStarts(ps), big); }
-    catch { st = bestStub(x => [x[0], x[1]], 2, x => inPoly(x, ps), P, info, W, s, innerStarts(ps)); }
-    add(st); continue;
-    add(bestStub(x => [x[0], x[1]], 2, x => inPoly(x, ps), P, info, W, s, innerStarts(ps), big));
-  }
-  const area = faces.reduce((a, f) => a + polyArea(f.map(k => P.get(k))), 0);
-  if (Math.abs(area - 1) > 1e-6) throw new Error('Dreiecke decken das Papier nicht ab');
-  return { W, info, s, P, triangles: faces, leaves, packing: pk };
+  return { W, info, s, P, packing: pk };
 }
 
-// ---------- 4. Moleküle (Hasenohr) + Berg/Tal ----------
+// ---------- 4. Universal-Molekül (Lang): Polygon gleichmäßig einrücken ----------
+// Ecken laufen auf den Winkelhalbierenden (Grate), Seiten verkürzen sich; wird ein nicht benachbartes
+// Paar aktiv, teilt eine Gusset-Falte das Polygon. Scharniere = Höhenlinien des Baums (senkrecht zu den
+// Seiten an jedem Verzweigungsknoten), je Seitenfläche aus dem Baumabstand berechnet.
 export function moleculeSegments(L) {
-  const { info, P, triangles, s } = L;
-  const segs = [], deg = info.adj.map(a => a.length);
-  const inner = p => p[0] > EPS && p[0] < 1 - EPS && p[1] > EPS && p[1] < 1 - EPS;
-  const add = (a, b, kind) => segs.push({ a, b, assignment: 'U', kind, free: kind === 'hinge' || (kind === 'axial' && (inner(a) || inner(b))) || (kind === 'ridge' && inner(a)) });
+  const { info, P, s } = L;
+  const deg = info.adj.map(a => a.length), segs = [];
   for (const c of [[[0, 0], [1, 0]], [[1, 0], [1, 1]], [[1, 1], [0, 1]], [[0, 1], [0, 0]]]) segs.push({ a: c[0], b: c[1], assignment: 'B' });
-  for (const tri of triangles) {
-    const Q = tri.map(k => P.get(k));
-    const len = [0, 1, 2].map(i => Math.hypot(Q[(i + 1) % 3][0] - Q[(i + 2) % 3][0], Q[(i + 1) % 3][1] - Q[(i + 2) % 3][1]));
-    const per = len[0] + len[1] + len[2];
-    const I = [0, 1].map(c => (len[0] * Q[0][c] + len[1] * Q[1][c] + len[2] * Q[2][c]) / per);
-    for (let i = 0; i < 3; i++) {
-      const a = tri[i], b = tri[(i + 1) % 3], A = Q[i], B = Q[(i + 1) % 3], dab = info.dist[a][b];
-      if (!onBorder(A, B)) add(A, B, 'axial');
-      add(A, I, 'ridge');
-      // Scharniere: Verzweigungsknoten auf dem Pfad a→b
-      const ra = (len[(i + 2) % 3] + len[(i + 1) % 3] - len[i]) / 2; // Tangentenlänge an a
-      for (const [v, x] of pathNodes(info, a, b)) {
-        if (deg[v] < 3) continue;
-        const u = x / dab, F = [A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u];
-        const xa = u * Math.hypot(A[0] - B[0], A[1] - B[1]);
-        let R;
-        if (Math.abs(xa - ra) < 1e-9) R = I;
-        else {
-          const [C, xc] = xa < ra ? [A, xa] : [B, Math.hypot(A[0] - B[0], A[1] - B[1]) - xa];
-          const rc = xa < ra ? ra : Math.hypot(A[0] - B[0], A[1] - B[1]) - ra; // Tangentenlänge an C
-          R = [C[0] + (I[0] - C[0]) * xc / rc, C[1] + (I[1] - C[1]) * xc / rc]; // auf dem Grat C→I
-        }
-        if (Math.hypot(F[0] - R[0], F[1] - R[1]) > 1e-9) add(F, R, 'hinge');
+  const add = (a, b, kind, fix, pref) => { if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 1e-10) segs.push({ a, b, assignment: 'U', kind, fix, pref }); };
+  // Grundform: an jedem Verzweigungsknoten zeigen alle Kanten in dieselbe Achsrichtung → Richtung wechselt
+  // mit der Baumtiefe. Umkehrpunkt am linken Ende (Richtung +1) → Tal, am rechten Ende → Berg.
+  const dirOf = new Array(info.n).fill(0); dirOf[0] = -1;
+  for (const st = [0]; st.length;) { const v = st.pop(); for (const [w] of info.adj[v]) if (!dirOf[w]) { dirOf[w] = -dirOf[v]; st.push(w); } }
+  const turn = d => (d > 0 ? 'V' : 'M');
+  const ridgePref = (v, nb, e) => { // Baumpunkt in Abstand e (Papiermaß) vom Blatt v Richtung nb
+    let u = v; for (const [w, x] of pathNodes(info, v, nb)) if (s * x <= e + 1e-12) u = w;
+    return turn(dirOf[u]);
+  };
+  const faces = [], rings = [];
+  const poly0 = [...P.entries()].sort((u, v) => PERIM(u[1]) - PERIM(v[1])).map(([leaf, p]) => ({ p, leaf, e: 0 }));
+  const red = (u, v) => s * info.dist[u.leaf][v.leaf] - u.e - v.e;
+  const shrink = (poly, depth) => {
+    if (depth > 200) throw new Error('Molekül: zu viele Ereignisse');
+    // doppelte Punkte entfernen
+    poly = poly.filter((v, i) => Math.hypot(v.p[0] - poly[(i + 1) % poly.length].p[0], v.p[1] - poly[(i + 1) % poly.length].p[1]) > 1e-10 || poly.length === 1);
+    const n = poly.length;
+    if (n <= 2 || Math.abs(polyArea(poly.map(v => v.p))) < 1e-13) {
+      for (let i = 0; i + 1 < n; i++) add(poly[i].p, poly[i + 1].p, 'ridge', null, ridgePref(poly[i].leaf, poly[i + 1].leaf, poly[i].e));
+      return;
+    }
+    const geo = poly.map((v, i) => {
+      const a = poly[(i - 1 + n) % n].p, b = poly[(i + 1) % n].p, p = v.p;
+      const u1 = norm([a[0] - p[0], a[1] - p[1]]), u2 = norm([b[0] - p[0], b[1] - p[1]]);
+      const cosA = Math.max(-1, Math.min(1, u1[0] * u2[0] + u1[1] * u2[1])), al = Math.acos(cosA);
+      let bis = [u1[0] + u2[0], u1[1] + u2[1]];
+      if (Math.hypot(...bis) < 1e-9) bis = [-u2[1], u2[0]]; // gestreckter Winkel: Normale nach innen
+      bis = norm(bis);
+      const sh = Math.sin(al / 2);
+      return { w: [bis[0] / sh, bis[1] / sh], c: Math.cos(al / 2) / sh, straight: al > Math.PI - 1e-7 };
+    });
+    // nächstes Ereignis
+    let tC = Infinity;
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n, den = geo[i].c + geo[j].c, len = dist(poly[i].p, poly[j].p); if (den > 1e-12) tC = Math.min(tC, len / den); }
+    let tS = Infinity, split = null;
+    for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const t = splitTime(poly[i], poly[j], geo[i], geo[j], red(poly[i], poly[j]));
+      if (t < tS - 1e-12) { tS = t; split = [i, j]; }
+    }
+    const t = Math.min(tC, tS);
+    if (!Number.isFinite(t)) throw new Error('Molekül: kein Ereignis');
+    const np = poly.map((v, i) => ({ p: [v.p[0] + t * geo[i].w[0], v.p[1] + t * geo[i].w[1]], leaf: v.leaf, e: v.e + t * geo[i].c }));
+    if (t > 1e-13) {
+      // Ringe (Höhenlinien) in diesem Abschnitt für die Berg/Tal-Bedingung merken
+      for (const f of [0.13, 0.31, 0.5, 0.69, 0.87]) rings.push(poly.map((v, i) => [v.p[0] + f * t * geo[i].w[0], v.p[1] + f * t * geo[i].w[1]]));
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        add(poly[i].p, np[i].p, geo[i].straight ? 'ridge0' : 'ridge', null, ridgePref(poly[i].leaf, poly[j].leaf, poly[i].e + t * geo[i].c / 2));
+        faces.push({ q: [poly[i].p, poly[j].p, np[j].p, np[i].p], a: poly[i], b: poly[j] });
       }
     }
+    if (tS <= tC + 1e-12) {
+      const [i, j] = split;
+      add(np[i].p, np[j].p, 'gusset', null, 'M');
+      shrink(np.slice(i, j + 1), depth + 1);
+      shrink([...np.slice(j), ...np.slice(0, i + 1)], depth + 1);
+    } else shrink(np, depth + 1);
+  };
+  shrink(poly0, 0);
+  // Scharniere je Seitenfläche
+  for (const f of faces) {
+    const A = f.a.p, B = f.b.p, Lab = dist(A, B); if (Lab < 1e-12) continue;
+    const u = [(B[0] - A[0]) / Lab, (B[1] - A[1]) / Lab], nrm = [-u[1], u[0]];
+    for (const [v, x0] of pathNodes(info, f.a.leaf, f.b.leaf)) {
+      if (deg[v] < 3) continue;
+      const x = s * x0 - f.a.e; if (x <= 1e-10) continue;
+      const F = [A[0] + u[0] * x, A[1] + u[1] * x], seg = clipLine(F, nrm, f.q);
+      if (seg) add(seg[0], seg[1], 'hinge', null, turn(dirOf[v]));
+    }
   }
+  segs.rings = rings;
   return segs;
 }
-const onBorder = (A, B) => (Math.abs(A[0] - B[0]) < EPS && (A[0] < EPS || A[0] > 1 - EPS)) || (Math.abs(A[1] - B[1]) < EPS && (A[1] < EPS || A[1] > 1 - EPS));
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const norm = v => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
+// erster Zeitpunkt t ≥ 0, an dem |Pi(t) − Pj(t)| = reduzierter Pfad(t)
+function splitTime(vi, vj, gi, gj, Lr) {
+  const d = [vj.p[0] - vi.p[0], vj.p[1] - vi.p[1]], dw = [gj.w[0] - gi.w[0], gj.w[1] - gi.w[1]], C = gi.c + gj.c;
+  const f = t => Math.hypot(d[0] + t * dw[0], d[1] + t * dw[1]) - (Lr - t * C);
+  if (f(0) < 1e-11) return 0;
+  const a = dw[0] ** 2 + dw[1] ** 2 - C * C, b = 2 * (d[0] * dw[0] + d[1] * dw[1] + Lr * C), c = d[0] ** 2 + d[1] ** 2 - Lr * Lr;
+  const roots = Math.abs(a) < 1e-14 ? [-c / b] : (() => { const D = b * b - 4 * a * c; if (D < 0) return []; const r = Math.sqrt(D); return [(-b - r) / (2 * a), (-b + r) / (2 * a)]; })();
+  let best = Infinity;
+  for (const t of roots) if (t > 0 && Lr - t * C >= -1e-12 && Math.abs(f(t)) < 1e-9) best = Math.min(best, t);
+  return best;
+}
+// Gerade F + τ·n an konvexem Viereck (gegen Uhrzeigersinn) abschneiden
+function clipLine(F, n, q) {
+  let lo = -Infinity, hi = Infinity;
+  for (let i = 0; i < q.length; i++) {
+    const a = q[i], b = q[(i + 1) % q.length], e = [b[0] - a[0], b[1] - a[1]];
+    if (Math.hypot(...e) < 1e-13) continue;
+    const num = e[0] * (F[1] - a[1]) - e[1] * (F[0] - a[0]), den = e[0] * n[1] - e[1] * n[0]; // links von e: num + τ·den ≥ 0
+    if (Math.abs(den) < 1e-14) { if (num < -1e-12) return null; continue; }
+    const t = -num / den; if (den > 0) lo = Math.max(lo, t); else hi = Math.min(hi, t);
+  }
+  if (!(hi - lo > 1e-10)) return null;
+  return [[F[0] + lo * n[0], F[1] + lo * n[1]], [F[0] + hi * n[0], F[1] + hi * n[1]]];
+}
+function polyArea(ps) { let A = 0; ps.forEach((p, i) => { const q = ps[(i + 1) % ps.length]; A += p[0] * q[1] - q[0] * p[1]; }); return A / 2; }
 
 // Lokal flach faltbar? Sektoren + Zuordnung (±1); Kawasaki wird vorausgesetzt
 function flatFoldable(sec, asg) {
@@ -402,7 +396,7 @@ function flatFoldable(sec, asg) {
     const n = sec.length; let done = false;
     for (let i = 0; i < n; i++) {
       const p = (i - 1 + n) % n, q = (i + 1) % n;
-      if (sec[i] <= sec[p] + 1e-9 && sec[i] <= sec[q] + 1e-9 && asg[i] !== asg[q]) {
+      if (sec[i] <= sec[p] + 1e-6 && sec[i] <= sec[q] + 1e-6 && asg[i] !== asg[q]) {
         // Sektor i liegt zwischen Falte i und i+1: zusammenklappen
         const merged = sec[p] - sec[i] + sec[q];
         const ns = [], na = [];
@@ -416,7 +410,8 @@ function flatFoldable(sec, asg) {
   return sec.length === 2 ? asg[0] === asg[1] : true;
 }
 
-export function assignMV(fold) {
+export function assignMV(fold, { seed = 0 } = {}) {
+  let rs = seed * 7919 + 1; const rnd = () => ((rs = (rs * 1664525 + 1013904223) >>> 0) / 4294967296);
   const V = fold.vertices_coords, E = fold.edges_vertices, A = fold.edges_assignment;
   const inc = V.map(() => []), border = V.map(() => false);
   E.forEach(([a, b], i) => {
@@ -434,7 +429,7 @@ export function assignMV(fold) {
   // Je Knoten alle lokal flach faltbaren Zuordnungen (Bitmaske: 1 = Berg); Kanten-Domänen 1=M, 2=V, 3=offen
   const ne = E.length, dom = new Uint8Array(ne);
   // Einachsige Grundform: alle Grate gleich (Berg), Achsen bevorzugt Tal, Scharniere frei
-  verts.forEach(x => x.edges.forEach(e => { dom[e] = fold.kind?.[e] === 'ridge!' ? 1 : fold.kind?.[e] === 'axial!' ? 2 : 3; }));
+  verts.forEach(x => x.edges.forEach(e => { dom[e] = fold.fix?.[e] === 'M' ? 1 : fold.fix?.[e] === 'V' ? 2 : 3; }));
   for (const x of verts) {
     const n = x.edges.length; x.tab = [];
     if (n % 2 || n > 18) { x.tab = null; continue; }
@@ -464,16 +459,21 @@ export function assignMV(fold) {
     }
     return true;
   };
-  const pref = e => (fold.kind?.[e]?.startsWith('ridge') ? 1 : 2);
+  const pref = e => (fold.pref?.[e] === 'M' ? 1 : 2);
+  // Ring-Bedingung: jede Höhenlinie ist ein flach gefalteter geschlossener Ring → #Tal − #Berg = 2
+  const rings = fold.rings || [];
+  const ringsOk = d => rings.every(r => { let v = 0, m = 0, u = 0; for (const e of r) { if (d[e] === 1) m++; else if (d[e] === 2) v++; else u++; }
+    return [2, -2].some(t => { const a2 = t - v + m + u; return a2 >= 0 && a2 <= 2 * u && a2 % 2 === 0; }); });
   let steps = 0;
   const search = d => {
     if (++steps > 20000) throw new Error('Berg/Tal-Suche zu aufwendig');
     let e = -1;
     for (let i = 0; i < ne; i++) if (d[i] === 3) { e = i; break; }
     if (e < 0) return verts.every(x => x.tab || (Math.abs(x.edges.filter(f => d[f] === 1).length * 2 - x.edges.length) === 2 && flatFoldable(x.sec, x.edges.map(f => (d[f] === 1 ? 1 : -1))))) ? d : null;
-    for (const z of [pref(e), 3 - pref(e)]) {
+    const p0 = seed && fold.kind?.[e] === 'hinge' && rnd() < 0.3 ? 3 - pref(e) : pref(e);
+    for (const z of [p0, 3 - p0]) {
       const d2 = d.slice(); d2[e] = z;
-      if (propagate(d2, vOf[e].slice())) { const r = search(d2); if (r) return r; }
+      if (propagate(d2, vOf[e].slice()) && ringsOk(d2)) { const r = search(d2); if (r) return r; }
     }
     return null;
   };
@@ -494,11 +494,25 @@ export function treeMakerCP(tree, opts = {}) {
   fold.kind = fold.edges_vertices.map(([a, b]) => {
     const m = [(fold.vertices_coords[a][0] + fold.vertices_coords[b][0]) / 2, (fold.vertices_coords[a][1] + fold.vertices_coords[b][1]) / 2];
     const sg = segs.find(sg => sg.kind && segDist(m, sg.a, sg.b) < 1e-7);
-    return sg ? sg.kind + (sg.free ? '' : '!') : 'border';
+    return sg || {};
   });
-  assignMV(fold);
-  const kind = fold.kind; delete fold.kind;
+  fold.fix = fold.kind.map(k => k.fix); fold.pref = fold.kind.map(k => k.pref); fold.kind = fold.kind.map(k => k.kind || 'border');
+  const V = fold.vertices_coords;
+  fold.rings = segs.rings.map(r => {
+    const set = new Set();
+    r.forEach((a, i) => { const b = r[(i + 1) % r.length];
+      fold.edges_vertices.forEach(([u, w], e) => { if (fold.edges_assignment[e] === 'B') return;
+        if (segCross(a, b, V[u], V[w]) || segDist(a, V[u], V[w]) < 1e-9) set.add(e); }); }); // Ringecken liegen auf Graten
+    return [...set];
+  }).filter((x, i, all) => x.length && all.findIndex(y => y.join() === x.join()) === i);
+  assignMV(fold, { seed: opts.seed || 0 });
+  delete fold.rings;
+  const kind = fold.kind; delete fold.kind; delete fold.fix; delete fold.pref;
   return { fold, layout: L, kind };
+}
+function segCross(a, b, c, d) {
+  const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
 }
 function segDist(p, a, b) {
   const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
