@@ -108,3 +108,29 @@ test('A2b Körper gestreckt: Vierbeiner Hüfte–Schulter ≥ 80 % der Baumläng
     assert.ok(b[0] > a[0], 'Schulter vor der Hüfte');
   }
 });
+
+test('A2c Ausformen-Richtungen bei Extremwerten (kurze Beine/Hals/Schwanz, kein Schwanz)', () => {
+  // Fälle aus tools/stichprobe.mjs, die vorher falsch zeigten; Schwelle wie dort: 30 % der Klappenlänge
+  const cases = [
+    ['vogel', { koerper: 0.52, hals: 1.22, kopf: 0.73, fluegel: 1, beine: 0.53, schwanz: 0.12 }],      // kurzer Schwanz
+    ['vogel', { koerper: 0.79, hals: 0.16, kopf: 0.1, fluegel: 0.31, beine: 1.01, schwanz: 0 }],        // ohne Schwanz
+    ['vierbeiner', { koerper: 0.72, hals: 0.09, kopf: 0.47, beine: 1.41, schwanz: 0.54, ohren: 2, ohrlaenge: 0.29 }], // kurzer Hals
+    ['vogel', { koerper: 0.72, hals: 1.03, kopf: 0.58, fluegel: 1.87, beine: 0.28, schwanz: 0.46 }],    // kurze Beine
+    ['insekt', { koerper: 0.6, brust: 0.68, kopf: 0.31, beine: 0.28, beinpaare: 3, fuehler: 0.82, fluegel: 0.98 }],
+    ['insekt', { koerper: 0.27, brust: 0.39, kopf: 0.3, beine: 0.32, beinpaare: 4, fuehler: 0.55, fluegel: 0.56 }],
+  ];
+  for (const [tpl, p] of cases) {
+    const g = treeMakerCP(buildTree(tpl, p)), sh = buildTreeShaping(g), s = g.layout.s;
+    assert.ok(sh.check.ok, `${tpl} ${JSON.stringify(p)}: CP ungültig`);
+    assert.ok(maxStretch(sh) < 1e-6, `${tpl} ${JSON.stringify(p)}: Dehnung`);
+    const P = sh.pose(sh.steps.length - 1, 1);
+    for (const t of sh.tips) {
+      const [x, y, z] = [P[3 * t.v], P[3 * t.v + 1], P[3 * t.v + 2]];
+      const len = sh.flaps.find(f => f.name === t.name).length * s, at = `${tpl} ${JSON.stringify(p)} ${t.name}`;
+      if (t.role === 'leg') { assert.ok(z < -0.3 * len, `${at} unten (z ${z}, Länge ${len})`); assert.equal(Math.sign(y), t.side, `${at} Seite`); }
+      if (t.role === 'wing') assert.ok(z > 0.3 * len, `${at} oben`);
+      if (t.role === 'head') assert.ok(z > 0.05 && x > 0, `${at} vorn oben (x ${x}, z ${z})`);
+      if (t.role === 'tail') assert.ok(x < 0, `${at} hinten (x ${x})`);
+    }
+  }
+});

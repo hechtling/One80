@@ -132,14 +132,16 @@ function shapeOnce(g, opts) {
   // vorn = Seite von Kopf/Fühlern gegenüber Schwanz/Hinterleib. Maßgeblich ist, wo der Kopf-Ast am Körper
   // hängt (z. B. Schulter), nicht das Kopf-Scharnier: ein langer Hals liegt in der Grundform über dem Körper
   // nach hinten, sein Ende kann hinter der Hüfte liegen.
+  // Ohne Schwanz (z. B. Vogel mit Schwanz 0) gilt der Wurzelknoten des Baums (Hüfte) als hinten.
   const tailF = flaps.find(f => f.role === 'tail'), heads = flaps.filter(f => f.role === 'head' || f.role === 'feeler');
+  const backN = tailF ? tailF.hub : 0;
   const anchor = f => {
-    const root = tailF.hub;
+    const root = backN;
     for (let v = info.prev[root][f.hub]; v >= 0 && v !== root; v = info.prev[root][v]) if (info.adj[v].length >= 3) return v;
     return f.hub;
   };
-  const xf = tailF && heads.length ? heads.reduce((m, f) => m + nodeX(anchor(f)), 0) / heads.length : null;
-  const xb = tailF ? nodeX(tailF.hub) : null;
+  const xf = heads.length && heads.some(f => anchor(f) !== backN) ? heads.reduce((m, f) => m + nodeX(anchor(f)), 0) / heads.length : null;
+  const xb = xf !== null ? nodeX(backN) : null;
   if (xf !== null && xb !== null && xf < xb) {
     es = [-es[0], -es[1]];
     for (const f of flaps) { f.xTip = -f.xTip; f.xHub = -f.xHub; f.sigma = -f.sigma; }
@@ -258,16 +260,41 @@ function shapeOnce(g, opts) {
       const T = [sigma * Math.cos(dir * DEG), Math.sin(dir * DEG)];
       const th = Math.atan2(T[1], T[0]);                      // Zielwinkel im Klappen-Rahmen
       if (Math.abs(th) < 10 * DEG) return null;               // zeigt schon richtig
-      // Gerade muss den Streifen innerhalb von 70 % der Klappe kreuzen, sonst steiler
-      const minA = Math.atan2(w, Math.max(1e-6, 0.7 * len - delta));
-      if (minA > 80 * DEG) return null;                       // Klappe zu kurz zum Umstülpen
-      let al = th / 2;
-      if (Math.abs(al) < minA) al = Math.sign(al) * minA;
+      const al = bestAngle(th, delta);
+      if (al === null) return null;                           // Klappe zu kurz zum Umstülpen
       const Pl = [delta, al > 0 ? 0 : w], Dl = [Math.cos(al), Math.sin(al)];
       return { P: [xHub + sigma * Pl[0], Pl[1]], D: norm([sigma * Dl[0], Dl[1]]), al };
     }
+    // Winkel der Geraden im Klappen-Rahmen. Normal θ/2 (Spitze zeigt genau in Zielrichtung); die Gerade
+    // muss den Streifen dann innerhalb von 70 % der Klappe kreuzen, sonst steiler. Bei kurzen Klappen
+    // (Länge nur wenig über w) reicht die Spitze so kaum in Zielrichtung: dann die Gerade wählen, mit der
+    // die Spitze am weitesten in Zielrichtung reicht (Kreuzung bis 95 % der Klappe, Richtung ±45°).
+    function bestAngle(th, delta) {
+      const sgA = Math.sign(th), Tt = [Math.cos(th), Math.sin(th)];
+      const reach = al => { // Spitze (len, 0) an der Geraden gespiegelt, Anteil in Zielrichtung
+        const P0 = [delta, al > 0 ? 0 : w], D0 = [Math.cos(al), Math.sin(al)];
+        const vx = len - P0[0], vy = -P0[1], dd = vx * D0[0] + vy * D0[1];
+        const q = [P0[0] + 2 * dd * D0[0] - vx, P0[1] + 2 * dd * D0[1] - vy];
+        return q[0] * Tt[0] + q[1] * Tt[1];
+      };
+      const minA = Math.atan2(w, Math.max(1e-6, 0.7 * len - delta));
+      let al = minA <= 80 * DEG ? (Math.abs(th / 2) < minA ? sgA * minA : th / 2) : null;
+      if (al !== null && reach(al) >= 0.6 * len) return al;
+      let best = al, br = al === null ? 0.3 * len : reach(al);
+      const lo = Math.atan2(w, Math.max(1e-6, 0.95 * len - delta));
+      for (let k = 0; k <= 60; k++) {
+        const a = sgA * (lo + (85 * DEG - lo) * k / 60);
+        if (Math.abs(2 * a - th) > 45 * DEG) continue;
+        const r = reach(a);
+        if (r > br + 1e-9) { br = r; best = a; }
+      }
+      return best;
+    }
   }
   const done = new Set();
+  // Hals lang genug, um als Ganzes umgestülpt zu werden? (Gerade höchstens 60° steil innerhalb von 70 %;
+  // sonst wird der Kopf direkt umgestülpt, der kurze Hals bleibt Teil des Körpers)
+  const canRev = len => len > 0 && Math.atan2(w, 0.62 * len) <= 60 * DEG;
   // Kopf am Ende eines Halses (innere Kante, z. B. Schulter → Hals → Kopf): der Hals liegt in der Grundform
   // nach hinten über dem Körper (an jedem Verzweigungsknoten zeigen alle Äste in dieselbe Richtung).
   // Erst Kopf/Ohren am Halsende nach außen umstülpen, dann den ganzen Hals an seinem Ansatz nach vorn-oben.
@@ -280,15 +307,15 @@ function shapeOnce(g, opts) {
     const group = flaps.filter(f => f.role !== 'stub' && inGroup({ a: f.leaf, b: f.leaf, x: 0 }));
     const xb = nodeX(b);
     const neckLen = b >= 0 ? s * D[b][h] : 0;
-    if (b >= 0 && b !== rootN && neckLen * 0.6 > w * 0.2 && group.length && group.every(f => f.hub === h && (f.role === 'head' || f.role === 'feeler')) && Math.abs(Math.abs(xb - nodeX(h)) - s * D[b][h]) < 1e-6) {
+    const sigN = Math.sign(nodeX(h) - xb);
+    if (b >= 0 && b !== rootN && canRev(neckLen) && group.length && group.every(f => f.hub === h && (f.role === 'head' || f.role === 'feeler')) && Math.abs(Math.abs(xb - nodeX(h)) - s * D[b][h]) < 1e-6) {
       group.forEach(f => {
         const i = flaps.indexOf(f);
         const op = revFold('h' + i, { xHub: f.xHub, sigma: f.sigma, len: f.length * s, dir: f.sigma > 0 ? 180 : 0 }, pc => pc.flap === i, i);
         if (op) op.phase = 0;
         done.add(i);
       });
-      const sig = Math.sign(nodeX(h) - xb);
-      revFold('neck', { xHub: xb, sigma: sig, len: neckLen, dir: 60 }, pc => inGroup(pc.tp), flaps.length);
+      revFold('neck', { xHub: xb, sigma: sigN, len: neckLen, dir: 60 }, pc => inGroup(pc.tp), flaps.length);
     }
   }
   for (const [i, f] of flaps.entries()) {
@@ -319,7 +346,9 @@ function shapeOnce(g, opts) {
   fold.faces_vertices.forEach((fv, fi) => fv.forEach(v => { vPiece[v] ??= faceOf[fi]; }));
 
   // ---------- 3D-Lage ----------
-  const fin = pieces.map(pc => pc.poly.map(p => ap(pc.hist.r, p))).flat();
+  // Nullpunkt längs der Achse: Mitte des Körpers (vorn/hinten des Tieres), ohne Körperflächen Mitte von allem
+  const bodyP = pieces.filter(pc => pc.flap < 0);
+  const fin = (bodyP.length ? bodyP : pieces).map(pc => pc.poly.map(p => ap(pc.hist.r, p))).flat();
   const xMid = (Math.min(...fin.map(p => p[0])) + Math.max(...fin.map(p => p[0]))) / 2;
   function place(pc, p, k, t) {
     if (k === 0) {
