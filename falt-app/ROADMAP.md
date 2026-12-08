@@ -2,7 +2,7 @@
 
 Ziel: Android-Tablet-App, die Origami-Modelle (Tiere) automatisch entwirft,
 das Crease Pattern (CP) erzeugt, prüft und in 3D faltet.
-Stand: M1–M7 umgesetzt, M5 mit allgemeinem Generator nach der Baum-Methode (M5b), Ausformen auch für Baum-Methode-CPs (A2), gerader Körper (A2b) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
+Stand: M1–M7 umgesetzt, M5 mit allgemeinem Generator nach der Baum-Methode (M5b), Ausformen auch für Baum-Methode-CPs (A2), gerader Körper (A2b), Ausformen-Richtungen bei Extremwerten (A2c) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
 
 Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One80). Three.js (3D, in `vendor/`), FOLD-Format. Geometrie bisher eigener Code (rabbit-ear erst bei Bedarf).
 
@@ -78,7 +78,7 @@ Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One
 - **Fertig wenn:** aus der Grundform entsteht ein erkennbares Tier in 3D
 
 ## Übergabe
-- **Letzter Stand:** Branch `claude/skill-roadmap-task-p8dwhk` (A2b: gerader Körper, Zusatzklappen an Verzweigungsknoten). Neue Sitzung: diesen Branch holen (`git fetch origin <branch> && git merge FETCH_HEAD`), dann weiter mit der ersten offenen Aufgabe unten.
+- **Letzter Stand:** Branch `claude/skill-roadmap-task-omnecv` (A2c: Ausformen-Richtungen bei Extremwerten, Stichprobe 115/120). Neue Sitzung: diesen Branch holen (`git fetch origin <branch> && git merge FETCH_HEAD`), dann weiter mit der ersten offenen Aufgabe unten.
 - Arbeitsweise: Skill `.claude/skills/weiter/SKILL.md` (Befehl `/weiter`)
 - Tests: `cd falt-app && npm test` (≈ 40 s, alle müssen grün sein)
 
@@ -96,9 +96,10 @@ Reihenfolge = Priorität. 👤 = nur am Tablet/von Hand möglich (überspringen,
   - Nebenbei: Ausformen bestimmt „vorn“ über den Knoten, an dem der Kopf-Ast am Körper hängt (langer Hals lag sonst verkehrt herum); bei ungültigem erweitertem CP neuer Versuch mit anderer Streifenhöhe; Kawasaki-Toleranz berücksichtigt kurze Kanten (siehe M3). `nodePos()` liefert die 3D-Lage eines Baumknotens.
   - Test: `test/shapetree.test.js` (Standard-Vierbeiner ohne Körper-Ansatz; 10 Parametersätze: Hüfte–Schulter ≥ 80 % und Schulter vorn, CP gültig). Lokal: 160 zufällige Vierbeiner alle ≥ 80 %; 120 Zufallsfälle (alle Vorlagen + freie Bäume) alt → neu: Fehler 1 → 0, alle Richtungen ok 73 → 91, Ø Maßstab 0,318 → 0,321.
   - Grenzen: Kostet die Knoten-Regel > 12 % Maßstab, bleibt ein Ansatz auf dem Körper (in den Stichproben trotzdem ≥ 97 % Körperlänge, Ansatz dann nahe der Hüfte). Insekt: Bein-Ansätze gehören zur Vorlage und liegen weiter im Zickzack.
-- [ ] **A2c Ausformen-Richtungen bei Extremwerten:** Bei zufälligen Vogel-/Insekt-Parametern zeigen einzelne Spitzen falsch (lokal 107/120 Fälle ok mit Schwelle 30 % der Klappenlänge: kurze Beine nicht nach unten, Flügel nicht hoch genug, vereinzelt Kopf/Schwanz). Ursachen je Fall ansehen (zu kurz zum Umstülpen, Klappe in falschem Ast).
-  - Messen: `node tools/stichprobe.mjs` (listet jeden falschen Fall mit Parametern; Stand: 107/120, Gründe Bein unten 14, Flügel oben 6, Kopf 2, Schwanz 1)
-  - Fertig wenn: Stichprobe ≥ 115/120 mit allen Richtungen ok, alle Tests grün
+- [x] **A2c Ausformen-Richtungen bei Extremwerten** – `js/shapetree.js`; Stichprobe `node tools/stichprobe.mjs`: 107 → **115/120** (Gründe vorher: Bein unten 14, Flügel oben 6, Kopf 2, Schwanz 1; jetzt Bein unten 4, Flügel oben 6 – alles Klappen in denselben 5 Fällen)
+  - Ursachen und Abhilfe: (1) Kurze Beine (Länge ≈ 2 w) reichten mit der Geraden unter θ/2 nur knapp 30 % nach unten ⇒ `bestAngle`: reicht die Spitze < 60 % in Zielrichtung, wird die Gerade (Kreuzung bis 95 % der Klappe, Richtungsfehler ≤ 45°) gewählt, mit der sie am weitesten reicht. (2) Sehr kurzer Hals: Kopf wurde für den Hals-Weg reserviert, der Hals ließ sich aber nur steil umstülpen ⇒ Hals-Weg nur, wenn die Hals-Gerade ≤ 60° steil ist, sonst Kopf direkt. (3) Vogel ohne Schwanz: vorn/hinten hing am Schwanz ⇒ ohne Schwanz gilt der Wurzelknoten (Hüfte) als hinten. (4) Nullpunkt der 3D-Lage war die Mitte der flachen Grundform (langer Schnabel liegt dort weit hinten) ⇒ jetzt Mitte des Körpers.
+  - Test: `test/shapetree.test.js` „A2c“ (6 vorher falsche Fälle: CP gültig, starr, alle Richtungen mit Schwelle 30 %; schlägt mit altem Code fehl). In der App angesehen (Vogel ohne Schwanz, Vierbeiner mit kurzem Hals, Insekt mit kurzen Beinen).
+  - Grenzen: Die 5 übrigen Fälle haben Klappen kürzer als die Streifenhöhe w (Beine 0,01/0,05, Flügel 0,01–0,07 ⇒ 0,003–0,017 Papierbreite); die bleiben längs des Körpers liegen. Ginge nur mit feinerem Verdünnen (mehr als ~9 Ziehharmonika-Falten), von Hand ohnehin kaum faltbar.
 - [ ] **A3 Faltsimulation am Regler robust:** Dehnung beim Falten überwachen; landet die Simulation im falschen Minimum, automatisch mit anderem Ablauf neu (wie `foldFlat`) oder Grundform aus A2 als Ziel nutzen.
   - Fertig wenn: alle Vorlagen + 10 Zufallsbäume bei schnellem und langsamem Regler < 2 % Dehnung
 - [ ] **A4 Spitzen im Inneren (bessere Effizienz):** Packing erlaubt innere Blätter (nicht nur Rand), Einrücken für Polygone mit inneren Spitzen; weniger Zusatzklappen.
