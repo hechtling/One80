@@ -148,10 +148,10 @@ function solve(A, b) {
 // ---------- 3. Rand-Layout: alle Blätter auf dem Papierrand, Lücken mit Rand-Stubs schließen ----------
 // Liegen alle Blätter am Rand (in Baumreihenfolge), sind alle Höhenlinien der Grundform offen; das
 // Universal-Molekül (Schritt 4) braucht dann keine inneren Stubs und Berg/Tal folgt dem Standardmuster.
-function workTree(tree) {
+export function workTree(tree) {
   return { nodes: tree.nodes.map(n => ({ name: n.name })), edges: tree.edges.map(e => ({ a: e.a, b: e.b, length: e.length })) };
 }
-const PERIM = p => { const [x, y] = p; return y < EPS ? x : x > 1 - EPS ? 1 + y : y > 1 - EPS ? 3 - x : x < EPS ? 4 - y : -1; };
+export const PERIM = p => { const [x, y] = p; return y < EPS ? x : x > 1 - EPS ? 1 + y : y > 1 - EPS ? 3 - x : x < EPS ? 4 - y : -1; };
 const AT = t => { t = ((t % 4) + 4) % 4; const k = Math.floor(t), f = t - k; return [[f, 0], [1, f], [1 - f, 1], [0, 1 - f]][k]; };
 const TAN = t => [[1, 0], [0, 1], [-1, 0], [0, -1]][Math.floor(((t % 4) + 4) % 4)];
 
@@ -472,6 +472,12 @@ export function layout(tree, opts = {}) {
       P.set(insertStub(W, { ...st, len: Math.max(0, t.len) }), t.p); info = treeInfo(W);
     }
   }
+  info = closeBoundary(W, info, s, P);
+  return { W, info, s, P, packing: pk, chain: !!chain && s === chain.s };
+}
+
+// Randlücken schließen: Ecken ohne Blatt und nicht aktive Nachbarn am Rand bekommen Stubs (ändert W und P)
+export function closeBoundary(W, info, s, P) {
   const slack = (p, k, lam, len) => Math.min(...[...P].map(([v, q]) => Math.hypot(p[0] - q[0], p[1] - q[1]) / s - dT(info, W, k, lam, v) - len));
   const add = (p, st) => { P.set(insertStub(W, st), p); info = treeInfo(W); };
   // Ansatz nicht innerhalb einer Blattkante (sonst würde eine Klappe geteilt): dort nur am inneren Ende
@@ -514,7 +520,7 @@ export function layout(tree, opts = {}) {
     if (!best) throw new Error('Randlücke nicht schließbar');
     add(best.p, best);
   }
-  return { W, info, s, P, packing: pk, chain: !!chain && s === chain.s };
+  return info;
 }
 
 // ---------- 4. Universal-Molekül (Lang): Polygon gleichmäßig einrücken ----------

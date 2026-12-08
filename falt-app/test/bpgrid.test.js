@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTree, TEMPLATES } from '../js/tree.js';
-import { gridCP, spineRows, MAX_ERR, squarePack, squarePackAuto } from '../js/bpgrid.js';
+import { gridCP, spineRows, MAX_ERR, squarePack, squarePackAuto, borderPack } from '../js/bpgrid.js';
 import { treeInfo } from '../js/treemaker.js';
 import { foldFlat } from '../js/sim.js';
 
@@ -132,4 +132,70 @@ test('Quadrat-Packing: alle Vorlagen, Zufallsparameter und freier Baum ohne Paar
   assert.equal(p.symmetric, false);
   assertSquarePack(star, p, 'Stern');
   assert.ok(p.s > 0.3, 'Stern Maßstab ' + p.s);
+});
+
+// ---------- B1b2a – Rand-Packing auf dem ganzzahligen Raster ----------
+// Unabhängig nachgerechnet: ganzzahlige Baumlängen (Blattkanten aufgerundet), Baumabstände per Floyd-Warshall,
+// Spitzen auf Rasterpunkten des Rands, max(|dx|, |dy|) ≥ Baumabstand für alle Paare.
+function assertBorderPack(tree, p, label) {
+  const n = tree.nodes.length, deg = new Array(n).fill(0);
+  tree.edges.forEach(e => { deg[e.a]++; deg[e.b]++; });
+  const D = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? 0 : Infinity)));
+  for (const e of tree.edges) {
+    const leaf = deg[e.a] === 1 || deg[e.b] === 1, len = leaf ? Math.ceil(e.length * p.k - 1e-9) : Math.max(1, Math.round(e.length * p.k));
+    // Klappen nie zu kurz, Überschuss unter einer Rastereinheit
+    if (leaf) assert.ok(len / p.k >= e.length - 1e-9 && len / p.k < e.length + 1 / p.k, `${label}: Klappenlänge`);
+    D[e.a][e.b] = D[e.b][e.a] = Math.max(1, len);
+  }
+  for (let m = 0; m < n; m++) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) D[i][j] = Math.min(D[i][j], D[i][m] + D[m][j]);
+  const leaves = [...p.grid.keys()], N = p.N;
+  assert.equal(leaves.length, deg.filter(d => d === 1).length, `${label}: alle Spitzen platziert`);
+  for (const l of leaves) {
+    const [x, y] = p.grid.get(l);
+    assert.ok(Number.isInteger(x) && Number.isInteger(y), `${label}: ${tree.nodes[l].name} nicht auf dem Raster`);
+    assert.ok(x === 0 || y === 0 || x === N || y === N, `${label}: ${tree.nodes[l].name} nicht am Rand`);
+    assert.ok(x >= 0 && y >= 0 && x <= N && y <= N, `${label}: außerhalb`);
+  }
+  for (const a of leaves) for (const b of leaves) {
+    if (a >= b) continue;
+    const [p1, p2] = [p.grid.get(a), p.grid.get(b)];
+    assert.ok(Math.max(Math.abs(p1[0] - p2[0]), Math.abs(p1[1] - p2[1])) >= D[a][b], `${label}: ${tree.nodes[a].name} – ${tree.nodes[b].name} zu nah`);
+  }
+  assert.ok(Math.abs(p.s - p.k / N) < 1e-12);
+}
+
+test('Rand-Packing (B1b2a): Skorpion auf dem Quadrat ≥ 0,18, ganzzahliges Raster, diagonal gespiegelt', () => {
+  const tree = buildTree('skorpion', {});
+  const p = borderPack(tree);
+  assertBorderPack(tree, p, 'Skorpion');
+  assert.ok(p.s >= 0.18, 'Maßstab ' + p.s); // Ziel B1b2 (≥ 80 % der Baum-Methode 0,220); Quadrat-Packing B1b1 0,196
+  assert.equal(p.symmetric, 'diag');
+  const at = nm => p.grid.get(tree.nodes.findIndex(x => x.name === nm));
+  // Spiegelung an der Diagonale; Schwanz und Kopf in den Ecken auf der Diagonale
+  for (const nd of tree.nodes) if (/ links$/.test(nd.name)) assert.deepEqual(at(nd.name.replace(/links$/, 'rechts')), [...at(nd.name)].reverse(), nd.name);
+  assert.deepEqual(at('Schwanz'), [0, 0]);
+  assert.deepEqual(at('Kopf'), [p.N, p.N]);
+  // unsymmetrisch etwas größer, gleiche Bedingungen
+  const u = borderPack(tree, { symmetric: false });
+  assertBorderPack(tree, u, 'Skorpion frei');
+  assert.ok(u.s >= p.s - 1e-12);
+  assert.deepEqual([...borderPack(tree).grid], [...p.grid]); // gleich in jedem Lauf
+});
+
+test('Rand-Packing (B1b2a): alle Vorlagen, Zufallsparameter, k = 4/8 und freier Baum', () => {
+  for (const t of Object.keys(TEMPLATES)) for (const seed of [0, 1, 2]) for (const k of [4, 8]) {
+    const p0 = seed ? randomParams(t, seed) : {}, tree = buildTree(t, p0);
+    const p = borderPack(tree, { k, orders: 80, tries: 500 });
+    assertBorderPack(tree, p, `${t} k=${k} ${JSON.stringify(p0)}`);
+    // symmetrisch, sobald höchstens zwei Spitzen ohne Partner sind (Vierbeiner mit einem Ohr: drei)
+    const names = tree.leaves.map(l => tree.nodes[l].name), unpaired = names.filter(nm => !/ (links|rechts)$/.test(nm) && !/^Ohr [12]$/.test(nm) || (/^Ohr/.test(nm) && names.filter(x => /^Ohr/.test(x)).length !== 2));
+    assert.equal(!!p.symmetric, unpaired.length <= 2, `${t}: Symmetrie ${p.symmetric}`);
+    assert.ok(p.s > 0.1, `${t}: Maßstab ${p.s}`);
+  }
+  const nodes = [{ id: 0, name: 'Mitte' }], edges = [];
+  [0.5, 0.7, 0.9, 1.1, 0.3].forEach((l, k) => { nodes.push({ id: k + 1, name: 'Arm ' + k }); edges.push({ a: 0, b: k + 1, length: l }); });
+  const star = { nodes, edges }, p = borderPack(star, { k: 6 });
+  assert.equal(p.symmetric, false);
+  assertBorderPack(star, p, 'Stern');
+  assert.ok(p.s > 0.3, 'Stern ' + p.s);
 });

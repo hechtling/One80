@@ -2,7 +2,7 @@
 
 Ziel: Android-Tablet-App, die Origami-Modelle (Tiere) automatisch entwirft,
 das Crease Pattern (CP) erzeugt, prüft und in 3D faltet.
-Stand: M1–M7 umgesetzt, M5 mit allgemeinem Generator nach der Baum-Methode (M5b), Ausformen auch für Baum-Methode-CPs (A2), gerader Körper (A2b), Ausformen-Richtungen bei Extremwerten (A2c), Regler-Simulation robust (A3), Raster-Generator Reihen-Layout + Skorpion (B1a), Quadrat-Packing auf dem Raster (B1b1) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
+Stand: M1–M7 umgesetzt, M5 mit allgemeinem Generator nach der Baum-Methode (M5b), Ausformen auch für Baum-Methode-CPs (A2), gerader Körper (A2b), Ausformen-Richtungen bei Extremwerten (A2c), Regler-Simulation robust (A3), Raster-Generator Reihen-Layout + Skorpion (B1a), Quadrat-Packing auf dem Raster (B1b1), Rand-Packing auf ganzzahligem Raster (B1b2a) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
 
 Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One80). Three.js (3D, in `vendor/`), FOLD-Format. Geometrie bisher eigener Code (rabbit-ear erst bei Bedarf).
 
@@ -78,7 +78,7 @@ Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One
 - **Fertig wenn:** aus der Grundform entsteht ein erkennbares Tier in 3D
 
 ## Übergabe
-- **Letzter Stand:** Branch `claude/skill-roadmap-task-hmince` (B1b1: Quadrat-Packing auf dem Raster – Skorpion 0,196 auf dem Quadrat; B1b in Teilschritte zerlegt, Kriterium angepasst). Neue Sitzung: diesen Branch holen (`git fetch origin <branch> && git merge FETCH_HEAD`), dann weiter mit der ersten offenen Aufgabe unten.
+- **Letzter Stand:** Branch `claude/skill-roadmap-task-zxcgw7` (B1b2a: Rand-Packing auf ganzzahligem Raster – Skorpion 0,195 auf dem Quadrat, alle Spitzen am Rand; B1b2 in Teilschritte zerlegt, euklidisches Molekül passt nicht ⇒ B1b2b eigenes BP-Molekül). Neue Sitzung: diesen Branch holen (`git fetch origin <branch> && git merge FETCH_HEAD`), dann weiter mit der ersten offenen Aufgabe unten.
 - Arbeitsweise: Skill `.claude/skills/weiter/SKILL.md` (Befehl `/weiter`)
 - Tests: `cd falt-app && npm test` (≈ 80 s, alle müssen grün sein)
 
@@ -119,8 +119,19 @@ Reihenfolge = Priorität. 👤 = nur am Tablet/von Hand möglich (überspringen,
       - Messung Standardvorlagen: Skorpion 0,196 (N = 12), Vierbeiner 0,313 (16), Vogel 0,263 (8), Insekt 0,217 (8); Baum-Methode 0,220/0,340/0,345/0,260. Rechenzeit 0,6–1,8 s (für die Oberfläche später ggf. weniger Starts).
       - Test: `test/bpgrid.test.js` „Quadrat-Packing“ (Skorpion ≥ 0,19 auf dem Raster, Bedingung für alle Paare unabhängig nachgerechnet, Spiegelung, Klappenlängen 0,8/0,6/1,2, gleiches Ergebnis bei jedem Lauf; alle Vorlagen × 3 Parametersätze; Stern ohne Paare).
       - Grenzen: nur das Packing, noch kein Muster. Anordnung anatomisch frei (Skorpion: Beine nicht in Reihenfolge, Kopf innen). Keine Randbedingung gegen „abgeschnittenes“ Papier wie bei der Baum-Methode.
-    - [ ] **B1b2 Muster aus dem Quadrat-Packing:** Scharniere = Höhenlinien (achsparallele Ringe um die Klappen-Quadrate, Flüsse für die inneren Baumkanten), Grate = 45°-Skelett dazwischen; wo zwei Quadrate sich nur teilweise berühren oder Lücken bleiben, Zusatzklappen bzw. Einsätze (wie „Gadgets“ in BP Studio). Ggf. Packing um Bedingungen ergänzen, die das Muster einfach halten (Spitzen auf Rand/Ecken, Paare bündig).
-      - Fertig wenn: Skorpion-CP auf dem Quadrat gültig (`check.js`), 100 % auf dem Raster, faltet mit < 2 % Dehnung, Klappenlängen ±5 %
+    - [ ] **B1b2 Muster aus dem Quadrat-Packing** (zerlegt; zu groß für eine Sitzung)
+      - Erkenntnis: Ein allgemeines Packing mit Spitzen im Inneren und teilweise überlappenden Quadraten braucht „Gadgets“ wie BP Studio (Forschungsaufwand). Liegen dagegen alle Spitzen **am Rand** (wie bei der Baum-Methode), sind alle Höhenlinien offen und das Muster wird viel einfacher – und der Skorpion erreicht trotzdem das Ziel (0,195 ≥ 0,18). Daher: Rand-Layout zuerst.
+      - Kriterium „Klappenlängen ±5 %“ geht auf einem Handfalt-Raster nicht (Kopf 0,15 wäre bei N ≈ 40 weniger als 1 Feld): ersetzt durch „Klappen nie kürzer als im Baum, Überschuss < 1 Baumeinheit/k“ (Blattkanten aufgerundet, B1b2a).
+      - [x] **B1b2a Rand-Packing auf ganzzahligem Raster** – `borderPack` in `js/bpgrid.js`
+        - Baumkanten in Rastereinheiten (Länge · k, Blattkanten aufgerundet), alle Spitzen auf Rasterpunkten des Rands eines N × N-Quadrats, max(|dx|, |dy|) ≥ Baumabstand für alle Paare, kleinstes N; Maßstab k/N. Symmetrisch an senkrechter Achse oder Diagonale (beide probiert; Skorpion: Schwanz Ecke unten links, Kopf Ecke oben rechts), sonst frei. Paare auch „Ohr 1/2“. Prüft, dass kein Papier „abgeschnitten“ ist (jeder Randpunkt als Zusatzklappe anschließbar).
+        - Messung k = 8: Skorpion **0,195** (N = 41, frei 0,205), Vierbeiner 0,286 (frei 0,333), Vogel 0,320, Insekt 0,222 (frei 0,250). k = 4 grober (Skorpion 0,174 bei N = 23). Rechenzeit 0,1–0,4 s.
+        - Test: `test/bpgrid.test.js` „Rand-Packing“ (Skorpion ≥ 0,18, diagonal gespiegelt, alles unabhängig nachgerechnet: ganzzahlig, am Rand, Abstände, Klappen nicht zu kurz; alle Vorlagen × 3 Parametersätze × k = 4/8; Stern ohne Paare).
+        - Nebenbei: `closeBoundary` (Randlücken mit Stubs schließen) aus `layout` in `treemaker.js` herausgelöst und exportiert (auch `workTree`, `PERIM`).
+        - Versuch: Dieses Packing + euklidisches Universal-Molekül (`treemaker.js`) ergibt einen gültigen CP, aber 74 % der Kanten schräg. Grund: Spitzen mitten auf einer Seite (180°) rücken senkrecht ein, ohne die Klappe zu kürzen ⇒ gegenüberliegende Paare werden schräg aktiv (Gussets). Ein Box-Pleating-CP braucht ein eigenes Molekül.
+      - [ ] **B1b2b BP-Molekül für Rand-Layouts:** Falten aus dem Rand-Packing: Klappen als (Viertel-/Halb-)Quadrate um die Spitzen, Scharniere = achsparallele Höhenlinien, Grate unter 45° bzw. achsparallel; die Seiten-Mitte-Spitze bekommt ihre senkrechte Mittellinie (Höhe 0) bis zum Ansatz, Flüsse (innere Baumkanten) als achsparallele Streifen. Randlücken mit Stubs (`closeBoundary`, aber in der Maximum-Norm). Ansatz: Zerlegung des Quadrats in achsparallele „Höhe-0“-Polygone (Rechtecke), deren Ecken Baumpunkte sind und deren Seiten aktiv sind; jedes Rechteck faltet wie das Rechteck-Molekül aus B1a (45°-Grate, Mittelgrat). Packing ggf. so einschränken, dass diese Zerlegung existiert.
+        - Fertig wenn: Skorpion-CP aus `borderPack` gültig (`check.js`), alle Punkte auf dem Raster (N oder 2N), alle Falten 0°/45°/90°
+      - [ ] **B1b2c Berg/Tal + Faltung:** Berg/Tal (Schichtung oder `assignMV`), Simulation
+        - Fertig wenn: Skorpion-CP faltet mit < 2 % Dehnung, Klappen nicht kürzer als im Baum, Überschuss < 1/k
     - [ ] **B1b3 Oberfläche:** Häkchen „Raster“ + „Quadrat“ nutzt B1b2, Info zeigt Raster N × N und Maßstab
   - [ ] **B1c Ausformen für Raster-CPs** (wie A2, Starrkörper)
   - [ ] **B1d Raster im Ausdruck:** Rasterlinien dünn mitdrucken (bzw. Rastergröße und Reihenhöhen in Rasterfeldern angeben), damit man das Papier vorab in N Teile falten kann

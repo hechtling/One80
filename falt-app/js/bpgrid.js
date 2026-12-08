@@ -254,3 +254,154 @@ export function squarePackAuto(tree, opts = {}) {
   const top = Math.max(...all.map(p => p.s));
   return all.find(p => p.s >= 0.97 * top);
 }
+
+// ---------- B1b2a – Rand-Packing auf dem ganzzahligen Raster (Grundlage für das Box-Pleating-Muster) ----------
+// Alle Spitzen auf dem Rand des Quadrats (wie die Baum-Methode, M5b): dann sind alle Höhenlinien offen und das
+// spätere Molekül kommt ohne innere Spitzen aus. Bedingung wie B1b1 in der Maximum-Norm, aber ganzzahlig:
+//   - Baumkanten in Rastereinheiten: ℓ = Länge · k (Blattkanten aufgerundet ⇒ Klappen nie zu kurz, Überschuss
+//     < 1/k; innere Kanten gerundet, mindestens 1)
+//   - Spitzen auf Rasterpunkten des Rands eines N × N-Quadrats, max(|dx|, |dy|) ≥ ℓ(i, j) für alle Paare
+//   - Maßstab = k / N (Papierbreite je Baumlänge); gesucht ist das kleinste N
+// Damit liegen alle späteren Scharniere (Spitze ± ganzzahliger Baumabstand) ebenfalls auf dem Raster.
+// Symmetrisch (bei höchstens zwei Spitzen ohne Partner), beide Achsen probiert, kleineres N gewinnt:
+//   'axis': Schwanz/Hinterleib unten Mitte, Kopf/Schnabel oben Mitte, Paare links/rechts gespiegelt
+//   'diag': Schwanz/Hinterleib Ecke unten links, Kopf Ecke oben rechts, Paare an der Diagonale gespiegelt
+// Suche: Blätter in Baumreihenfolge (Tiefensuche, Reihenfolge der Äste variiert) gierig je an die erste
+// erlaubte Stelle, kleinstes N per Bisektion, danach zufällig einzelne Spitzen weiter rücken (kleinere N).
+// Messung (Dez. 2026, k = 8): Skorpion N = 41 (0,195, diagonal; frei 0,205), Vierbeiner 0,286 (frei 0,333),
+// Vogel 0,320, Insekt 0,222 (frei 0,250); Baum-Methode 0,220/0,340/0,345/0,260.
+// Wichtig für B1b2b: Das euklidische Universal-Molekül (treemaker.js) macht aus diesem Packing ein gültiges,
+// aber schräges Muster (Skorpion: 74 % der Kanten nicht 0°/45°/90°): Spitzen mitten auf einer Seite (180°)
+// rücken senkrecht ein, ohne die Klappe zu kürzen, und gegenüberliegende Paare werden schräg aktiv (Gusset).
+// Box-Pleating braucht stattdessen ein eigenes Molekül (Klappen als Quadrate, Höhenlinien achsparallel).
+export function borderLengths(tree, k) {
+  const info0 = treeInfo(tree), deg = info0.adj.map(a => a.length);
+  const edges = tree.edges.map(e => {
+    const leaf = deg[e.a] === 1 || deg[e.b] === 1;
+    return { a: e.a, b: e.b, length: Math.max(1, leaf ? Math.ceil(e.length * k - 1e-9) : Math.round(e.length * k)) };
+  });
+  return { nodes: tree.nodes.map(n => ({ name: n.name })), edges };
+}
+
+export function borderPack(tree, opts = {}) {
+  const { k = 8, symmetric = true, orders = 300, seed = 7, Nmax = 200 } = opts;
+  const T = borderLengths(tree, k), info = treeInfo(T), L = info.leaves, D = info.dist;
+  const names = tree.nodes.map(n => n.name), rand = lcg(seed);
+  // Paare: „… links“/„… rechts“, sonst genau zwei Geschwister „X 1“/„X 2“ (Ohren)
+  const mateOf = l => {
+    if (/ links$/.test(names[l])) return L.find(m => names[m] === names[l].replace(/ links$/, ' rechts'));
+    if (/ 1$/.test(names[l]) && !L.some(m => names[m] === names[l].replace(/ 1$/, ' 3'))) {
+      const m = L.find(m => names[m] === names[l].replace(/ 1$/, ' 2'));
+      if (m !== undefined && info.adj[l][0][0] === info.adj[m][0][0]) return m;
+    }
+    return undefined;
+  };
+  const lefts = L.filter(l => mateOf(l) !== undefined), rights = new Set(lefts.map(mateOf));
+  const single = L.filter(l => !lefts.includes(l) && !rights.has(l));
+  const canSym = lefts.length > 0 && single.length <= 2;
+  if (symmetric === true && canSym) { // beide Spiegelachsen probieren, kleineres N gewinnt
+    const a = borderPack(tree, { ...opts, symmetric: 'axis' }), b = borderPack(tree, { ...opts, symmetric: 'diag' });
+    return b.N < a.N ? b : a;
+  }
+  const sym = canSym && (symmetric === 'axis' || symmetric === 'diag') ? symmetric : false;
+  // Rand-Parameter u ∈ [0, 4N): (u, 0) unten … gegen den Uhrzeigersinn
+  const AT = (u, N) => { u = ((u % (4 * N)) + 4 * N) % (4 * N); const q = Math.floor(u / N), f = u - q * N; return [[f, 0], [N, f], [N - f, N], [0, N - f]][q]; };
+  const linf = (p, q) => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]));
+  const dfs = () => { // Blätter in Baumreihenfolge, Äste zufällig gemischt
+    const out = [], seen = new Set();
+    const go = v => { seen.add(v); if (info.adj[v].length === 1) out.push(v);
+      const nb = info.adj[v].map(a => a[0]).filter(w => !seen.has(w));
+      for (let i = nb.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [nb[i], nb[j]] = [nb[j], nb[i]]; }
+      nb.forEach(go); };
+    go(sym && single.length ? single[0] : L[0]);
+    return out;
+  };
+  // Symmetrisch: Start/Ende der Längsachse (unpaarige Blätter) unten/oben in der Mitte, dazwischen die linken
+  // Spitzen auf dem linken Halbrand (u von N/2 rückwärts über (0,0) … (0,N) bis (N/2,N)); rechte gespiegelt.
+  const bottom = single.find(l => /^(Schwanz|Hinterleib)/.test(names[l])) ?? single[0];
+  const top = single.find(l => l !== bottom);
+  // Kein Papier „abgeschnitten“: jeder Randpunkt c muss als Zusatzklappe (Länge ≥ 0) an einem Baumpunkt X
+  // ansetzen können, d. h. max_X min_i (|c − p_i|∞ − ℓ(X, i)) ≥ 0. Baumpunkte in halben Einheiten, Randpunkte
+  // in halben Rasterschritten (dazwischen ist alles stückweise linear mit Knicken auf diesen Punkten).
+  const treePts = [];
+  for (const e of T.edges) for (let t = 0; t <= 2 * e.length; t++) treePts.push(L.map(i => Math.min(D[e.a][i] + t / 2, D[e.b][i] + e.length - t / 2)));
+  const coverable = (pos, N) => {
+    const P = L.map(l => pos.get(l));
+    for (let u = 0; u < 8 * N; u++) {
+      const c = AT(u / 2, N);
+      let ok = false;
+      for (const dX of treePts) { if (L.every((l, i) => linf(c, P[i]) >= dX[i])) { ok = true; break; } }
+      if (!ok) return false;
+    }
+    return true;
+  };
+  const tryPlace = (order, N, skip = null) => { const p = place(order, N, skip); return p && coverable(p, N) ? p : null; };
+  const place = (order, N, skip = null) => {
+    const pos = new Map(), ok = (l, p) => [...pos].every(([m, q]) => linf(p, q) >= D[l][m]);
+    const put = (l, p) => { if (!ok(l, p)) return false; pos.set(l, p); return true; };
+    if (sym) {
+      // Spiegelachse senkrecht (Mitte) oder diagonal (Ecke unten links → oben rechts)
+      const diag = sym === 'diag';
+      if (!diag && N % 2) return null;
+      const half = diag ? u => (u <= N ? [u, 0] : [N, u - N])
+        : u => (u <= N / 2 ? [N / 2 - u, 0] : u <= 3 * N / 2 ? [0, u - N / 2] : [u - 3 * N / 2, N]);
+      const mir = diag ? p => [p[1], p[0]] : p => [N - p[0], p[1]];
+      const onAxis = diag ? p => p[0] === p[1] : p => 2 * p[0] === N;
+      if (bottom !== undefined && !put(bottom, half(0))) return null;
+      let u = 0;
+      for (const l of order) {
+        if (!lefts.includes(l)) continue;
+        const m = mateOf(l);
+        for (u = u + (pos.size > (bottom !== undefined ? 1 : 0) ? 1 : 0) + (skip ? skip() : 0); ; u++) {
+          if (u > 2 * N) return null;
+          const p = half(u), q = mir(p);
+          if (onAxis(p)) continue; // Spiegelachse nur für unpaarige
+          if (ok(l, p) && ok(m, q) && linf(p, q) >= D[l][m]) { pos.set(l, p); pos.set(m, q); break; }
+        }
+      }
+      if (top !== undefined && !put(top, half(2 * N))) return null;
+      return pos;
+    }
+    for (let u0 = 0; u0 < N; u0++) {
+      pos.clear(); let u = u0, fail = false;
+      for (const l of order) {
+        for (; ; u++) { if (u >= u0 + 4 * N) { fail = true; break; } if (put(l, AT(u, N))) break; }
+        if (fail) break; u++;
+      }
+      if (!fail) return new Map(pos);
+    }
+    return null;
+  };
+  // Reihenfolgen: Tiefensuche mit gemischten Ästen; symmetrisch nur die Reihenfolge der linken Spitzen
+  const seen = new Set(), cand = [];
+  for (let i = 0; i < orders; i++) { const o = dfs(), key = o.join(); if (!seen.has(key)) { seen.add(key); cand.push(o); } }
+  let best = null;
+  for (const order of cand) {
+    let lo = 1, hi = best ? best.N - 1 : Nmax;
+    if (!tryPlace(order, hi) && !(sym && tryPlace(order, hi - 1))) continue;
+    // kleinstes N (Monotonie nicht garantiert ⇒ danach noch nach unten nachsehen)
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (tryPlace(order, mid) || (sym && tryPlace(order, mid + 1))) hi = mid; else lo = mid; }
+    let N = null;
+    for (let n = Math.max(1, hi - 3); n <= hi + 1 && !N; n++) if (tryPlace(order, n)) N = n;
+    if (N && (!best || N < best.N)) best = { N, order, pos: tryPlace(order, N) };
+  }
+  if (!best) throw new Error('Rand-Packing: kein Platz gefunden');
+  // Symmetrisch ist die gierige Wahl oft zu eng (Paare drängen sich an der Mittellinie): zufällig einzelne
+  // Spitzen ein, zwei Felder weiter setzen und kleinere N probieren
+  if (sym) {
+    const skip = () => (rand() < 0.2 ? 1 + Math.floor(rand() * 2) : 0);
+    for (let N = best.N - (sym === 'diag' ? 1 : 2); N >= 2; N -= sym === 'diag' ? 1 : 2) {
+      let hit = null;
+      for (let a = 0; a < (opts.tries ?? 3000) && !hit; a++) { const o = cand[a % cand.length], p = tryPlace(o, N, skip); if (p) hit = { N, order: o, pos: p }; }
+      if (!hit) break;
+      best = hit;
+    }
+  }
+  const { N, pos } = best;
+  return {
+    k, N, s: k / N, symmetric: sym, tree: T, info, leaves: L, grid: pos,
+    pos: new Map([...pos].map(([l, p]) => [l, [p[0] / N, p[1] / N]])),
+    order: [...pos.keys()].sort((a, b) => perimU(pos.get(a), N) - perimU(pos.get(b), N)),
+  };
+}
+function perimU([x, y], N) { return y === 0 ? x : x === N ? N + y : y === N ? 3 * N - x : 4 * N - y; }
