@@ -6,6 +6,7 @@ import { checkFoldability } from './check.js';
 import { TEMPLATES, buildTree, defaultParams, treeToJSON, treeFromJSON } from './tree.js';
 import { TreeView } from './treeview.js';
 import { generateCP } from './generate.js';
+import { treeMakerCP } from './treemaker.js';
 import { buildShaping, quadrupedHeight } from './shape.js';
 import { layoutPage, toSVG, toPDF, thumbSVG } from './export.js';
 import { createCollection } from './collection.js';
@@ -147,6 +148,8 @@ function setTree(t, refit = true) {
 function buildParamUI() {
   const box = $('#tree-params');
   box.textContent = '';
+  // einfaches Layout (mit Ausformen) gibt es nur für Vierbeiner
+  document.querySelectorAll('.simple-only').forEach(el => { el.hidden = tree.template !== 'vierbeiner'; });
   for (const [k, d] of Object.entries(TEMPLATES[tree.template].params)) {
     const lab = document.createElement('label'); lab.textContent = d.label; lab.htmlFor = 'tp-' + k;
     const inp = Object.assign(document.createElement('input'), { type: 'range', id: 'tp-' + k, min: d.min, max: d.max, step: d.step, value: tree.params[k] });
@@ -223,12 +226,30 @@ const actions = {
   view: () => { view.resetView(); cpView.resetView(); },
   generate: () => {
     const info = $('#gen-info');
+    let note = '';
+    if (!($('#gen-simple').checked && tree.template === 'vierbeiner')) {
+      // Baum-Methode (M5b): jeder Baum, Ohren/Fühler als eigene Klappen
+      try {
+        const g = treeMakerCP(tree, { title: TEMPLATES[tree.template].name });
+        const ck = checkFoldability(g.fold), L = g.layout;
+        const stubs = L.W.nodes.filter(n => n.stub).length;
+        info.textContent = `Baum-Methode · ${L.info.leaves.length - stubs} Klappen · Maßstab ${L.s.toFixed(3)}`
+          + (stubs ? ` · ${stubs} Zusatzklappe${stubs > 1 ? 'n' : ''} (Papierrest, einfalten)` : '')
+          + ` · ${ck.ok ? 'gültig ✓' : 'Fehler ✗'}`;
+        setPct(0); load(g.fold); setMode('cp');
+        $('#cp-info').textContent += ' · ' + info.textContent;
+        return;
+      } catch (e) {
+        if (tree.template !== 'vierbeiner') { info.textContent = 'Baum-Methode: ' + e.message; return; }
+        note = ` · Baum-Methode ging nicht (${e.message}), einfaches Layout genommen`;
+      }
+    }
     try {
       const g = generateCP(tree, { square: $('#gen-square').checked });
       const p = g.packing, f = x => x.toFixed(2);
       const over = p.parts.filter(x => x.have - x.want > 0.01).map(x => `${{ hinterbeine: 'Hinterbeine', vorderbeine: 'Vorderbeine', schwanz: 'Schwanz', kopf: 'Kopf', koerper: 'Körper' }[x.name]} +${f(x.have - x.want)}`);
       info.textContent = `Papier 1 : ${f(p.height)} · Klappen ${f(p.flap)}, Körper ${f(p.body)} · ${g.check.ok ? 'gültig ✓' : 'Fehler ✗'}`
-        + (over.length ? ` · Überschuss (einfalten): ${over.join(', ')}` : '');
+        + (over.length ? ` · Überschuss (einfalten): ${over.join(', ')}` : '') + note;
       setPct(0); load(g.fold); setMode('cp');
       $('#cp-info').textContent += ' · ' + info.textContent;
     } catch (e) { info.textContent = e.message; }

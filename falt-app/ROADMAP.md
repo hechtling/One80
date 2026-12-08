@@ -2,7 +2,7 @@
 
 Ziel: Android-Tablet-App, die Origami-Modelle (Tiere) automatisch entwirft,
 das Crease Pattern (CP) erzeugt, prüft und in 3D faltet.
-Stand: M1–M7 umgesetzt (M5 als einfache Variante; allgemeiner Generator M5b in Arbeit) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
+Stand: M1–M7 umgesetzt, M5 mit allgemeinem Generator nach der Baum-Methode (M5b) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
 
 Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One80). Three.js (3D, in `vendor/`), FOLD-Format. Geometrie bisher eigener Code (rabbit-ear erst bei Bedarf).
 
@@ -31,7 +31,7 @@ Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One
 - [x] Automatisch gespeichert (lokal), Export/Import als `.falt`-Datei
 - **Fertig wenn:** Baum für einen Vierbeiner einstellbar und gespeichert
 
-## M5 – Automatischer CP-Generator ✅ (einfache Variante)
+## M5 – Automatischer CP-Generator ✅
 - Baum → Kreis-/Flusspacking (Optimierung) → Box-Pleating-CP → Prüfung (M3) → Simulation (M2)
 - [x] `js/generate.js`: Klappenlängen aus dem Baum (Beine, Schwanz, Hals+Kopf/Ohren, Körper) → Maßstab (größter, bei dem alles passt) → Box-Pleating-CP (45°/90°) → `checkFoldability`
 - [x] Festes Vierbeiner-Layout: Beine in den Ecken, Schwanz/Kopf Kantenmitte, zwei Rechteck-Moleküle; Klappen = ¼ Papierbreite, Körper = Rest. Quadrat (Körper = ½) oder Rechteck (Körper frei)
@@ -39,17 +39,24 @@ Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One
 - Test: `test/generate.test.js` (CP gültig, faltet mit <2 % Dehnung, Spitzen/Hüfte/Schulter an der richtigen Stelle)
 - Fehlt noch: Moleküle für beliebige Polygone ohne Stubs; Spitzen zeigen in der Grundform noch alle zur Mitte (Ausklappen → M7)
 
-### M5b – Allgemeiner Generator nach der Baum-Methode 🟡 (in Arbeit, `js/treemaker.js`, noch nicht in der Oberfläche)
+### M5b – Allgemeiner Generator nach der Baum-Methode ✅ (`js/treemaker.js`, Standard in der Oberfläche)
 - [x] Schritt 1: Baum → Pfadlängen zwischen allen Knoten, Klappen = Blatt bis Verzweigung (Ohren eigene Klappen)
-- [x] Schritt 2: Packing im Einheitsquadrat: Straf-Gradienten-Verfahren (Soft-Min) mit 24 Startpunkten, Randvorliebe, Ecken bevorzugt; danach Gauß-Newton, bis die aktiven Paare exakt gleich sind. Zusätzlich Spiegel-Bedingungen an den Papierkanten (sonst wird Papier „abgeschnitten“). Flüsse stecken in den Baumpfaden.
-- [x] Schritt 3 (neu): Rand-Layout – alle Blätter in Baumreihenfolge auf dem Papierrand (`packBoundary`, Soft-Min auf dem Randparameter, Ecken bevorzugt); Ecken und Randlücken bekommen Rand-Stubs (zu beiden Nachbarn aktiv, Ansatz nie mitten in einer Klappe). Damit sind alle Höhenlinien der Grundform offen.
-- [x] Schritt 4 (neu): Universal-Molekül nach Lang: Polygon gleichmäßig einrücken (Ecken auf Winkelhalbierenden = Grate), Seiten verkürzen sich, wird ein Paar aktiv → Gusset-Falte teilt das Polygon. Scharniere = Höhenlinien des Baums je Seitenfläche. Keine inneren Stubs mehr.
-- [x] Berg/Tal: Constraint-Propagation (lokal flach faltbar je Knoten) + Ring-Bedingung (jede Höhenlinie ist ein flach gefalteter Ring: #Tal − #Berg = ±2); Vorzugsrichtung aus der Baumtiefe (Klappen zeigen je Tiefe abwechselnd nach links/rechts)
-- [x] Test `test/treemaker.test.js`: Packing (2D und Rand) hält alle Abstände ein (3 Vorlagen + 2 Zufallsbäume); Sterne [1,1,1,1], [1,0.8,1,0.8] (Gussets), [1,1,0.5], [1,1,1] (Rand-Stubs): CP gültig, Simulation < 2 % Dehnung, Klappenlängen ±5 %
-- Grenzen: Vorlagen (Vierbeiner/Insekt) scheitern noch beim Schließen von Randlücken; Vogel ergibt einen gültigen CP (Maekawa/Kawasaki/Groß-klein-groß), die Simulation faltet ihn aber nicht (ebenso Sterne ab 6 Klappen). Vermutung: die gewählte Berg/Tal-Zuordnung ist lokal gültig, aber nicht global schichtbar. „Muster erzeugen“ nutzt daher weiter das feste Vierbeiner-Layout.
-- Nächste Schritte: (a) Randlücken schon im Packing schließen (Nachbarn am Rand exakt aktiv, Schlupf nur an Ecken); (b) Berg/Tal aus einer echten Schichtung (Lagenreihenfolge je Höhenlinie) berechnen statt suchen; (c) danach Oberfläche umstellen (alter Generator als Rückfall), Vogel/Insekt freigeben
+- [x] Schritt 2: Packing: alle Blätter in Baumreihenfolge (DFS) auf dem Papierrand (`packBoundary`, Soft-Min auf dem Randparameter, Ecken bevorzugt). Danach Ketten-Layout (`chainSolve`): Nachbarn auf derselben Seite sind exakt aktiv, Schlupf nur an den Ecken. Freie Ecken/Seiten bekommen Rand-Stubs (zu beiden Nachbarn aktiv, Ansatz nie innerhalb einer Klappe). Grober Maßstab-Scan + Koordinatensuche + Bisektion; schließt eine Seite fast genau, wird der Maßstab exakt gemacht (keine Mini-Stubs). Mehrere Kandidaten, der größte Maßstab gewinnt. Zufall deterministisch (gleich in Node und Browser).
+- [x] Schritt 3: aktive Pfade = Polygonseiten; alle Höhenlinien der Grundform sind offen
+- [x] Schritt 4: Universal-Molekül nach Lang: Polygon gleichmäßig einrücken (Ecken auf Winkelhalbierenden = Grate), wird ein Paar aktiv → Gusset teilt das Polygon (gleichzeitiges Schrumpfen einer Seite hat Vorrang). Scharniere = Höhenlinien je Seitenfläche. Kollineare Teilstücke werden zusammengefasst (weniger Mini-Kanten, Simulation 3–8× schneller).
+- [x] Berg/Tal aus der Schichtung (Euler-Tour des flach gefalteten Baums): Grate Tal, Scharniere Berg außer an der „Rückseite“ je Knoten; Grate jenseits des Medians folgen dem Scharnier. Gussets weich. Passt es lokal nicht, werden erst die weichen Falten freigegeben, zuletzt Suche (Propagation + Höhenlinien-Ringe). In allen Tests reicht Stufe 0 (feste Zuordnung).
+- [x] Netz: CP wird mit `check.js` geprüft; scheitert er, werden bis zu 4 Layouts mit anderem Startwert probiert
+- [x] Simulation robuster: Triangulierung mit bester Dreiecksqualität statt Ear-Clipping, Teilschritte nach Steifigkeit, dt-unabhängige Dämpfung, Rücksprung bei Explosion; `foldFlat` probiert mehrere Faltabläufe
+- [x] Oberfläche: „Muster erzeugen“ nutzt die Baum-Methode für alle Vorlagen (Info: Klappen, Maßstab, Zusatzklappen). Beim Vierbeiner Häkchen „Einfach“ = altes festes Layout (mit „Ausformen“, M7); scheitert die Baum-Methode, Rückfall auf das alte Layout. „Ausformen“ blendet sich bei Baum-Methode-CPs aus.
+- Test: `test/treemaker.test.js` (Packing, Sterne) und `test/generate.test.js` (Vierbeiner, Vogel, Insekt, Zufallsbaum: Abstände, CP gültig, Dehnung < 2 %, Klappenlängen in der Grundform ±5 %). Zusätzlich lokal geprüft: 140 Zufallsbäume/zufällige Vorlagen-Parameter alle gültig.
+- Grenzen:
+  - Alle Blätter liegen am Rand (keine Mittelklappen) → Maßstab kleiner als optimal (Vierbeiner 0,34, Vogel 0,35, Insekt 0,26 der Papierbreite je Baumlänge)
+  - Ungenutzter Papierrest wird zu Zusatzklappen (Stubs), die man einfalten muss
+  - Die Feder-Simulation kann je nach Faltablauf (Regler-Tempo) im falschen lokalen Minimum landen (sichtbar als Dehnung); dann mit „Flach“ zurück und in anderem Tempo falten. Der CP selbst ist gültig.
+  - Ausformen (M7) nur für das einfache Vierbeiner-Layout
+  - Rechenzeit 0,2–0,6 s je Muster (Insekt am längsten)
 
-- **Fertig wenn:** einfacher Vierbeiner-Baum ergibt gültigen CP, der sich zur Grundform faltet
+- **Fertig wenn:** jeder Baum (Vierbeiner, Vogel, Insekt, freie Bäume) ergibt einen gültigen CP, der sich zur Grundform mit richtigen Klappenlängen faltet ✅
 
 ## M6 – Ausdruck & Sammlung ✅
 - [x] „Drucken…“: CP als PDF (eigener kleiner PDF-Writer) oder SVG – `js/export.js`. Berg = Strich-Punkt (rot), Tal = gestrichelt (blau), Rand durchgezogen; Titel, Papiergröße in cm, Kontrollstrecke 5 cm, Legende; Seite A4/A3/Letter, Papier 15–35 cm oder Seite füllen; Rechteck-Papier im richtigen Seitenverhältnis (Querformat automatisch)
@@ -66,7 +73,7 @@ Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One
 - [x] Weg: eigene Starrkörper-Faltung statt Feder-Simulation. Die Grundform faltet exakt flach (Spiegelung je Fläche); jeder Schritt dreht Flächengruppen um eine Gerade durch alle gemeinsamen Punkte ⇒ keine Dehnung, kein Einschwingen, auf dem Tablet sofort. Schwanz/Kopf-Spitze beim Öffnen per geschlossener Lösung (Mittellinie bleibt in der Symmetrieebene)
 - [x] Neue Falzlinien (Urbilder der Achsen) kommen in den CP, Berg/Tal aus der Drehrichtung; erweiterter CP wird mit `check.js` geprüft, gedruckt/gespeichert. Neue Falten haben Faltwinkel 0, die Feder-Simulation faltet also weiter die Grundform
 - Test: `test/shape.test.js` (erweiterter CP gültig + wiedererkannt; alle Schritte Dehnung < 1e-6; Beinspitzen unter dem Körper, links/rechts getrennt, Kopf vorn oben, Schwanz hinten oben; Simulation des erweiterten CP < 2 % Dehnung)
-- Grenzen: Umstülpen als Drehung des Lagenstapels animiert (Endlage gleich, Lagenreihenfolge nicht modelliert); Körper oben offen (V-Form); Ohren/Kopfform fehlen; nur Vierbeiner-Layout aus M5
+- Grenzen: Umstülpen als Drehung des Lagenstapels animiert (Endlage gleich, Lagenreihenfolge nicht modelliert); Körper oben offen (V-Form); Ohren/Kopfform fehlen; nur einfaches Vierbeiner-Layout aus M5 (Häkchen „Einfach“), bei Baum-Methode-CPs ausgeblendet
 - **Fertig wenn:** aus der Grundform entsteht ein erkennbares Tier in 3D
 
 ## Später (optional)

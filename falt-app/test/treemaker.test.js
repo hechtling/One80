@@ -44,7 +44,7 @@ for (const L of [[1, 1, 1, 1], [1, 0.8, 1, 0.8], [1, 1, 0.5], [1, 1, 1]]) test(`
   assert.ok(sim.strain() < 0.02, `Dehnung ${sim.strain()}`);
   // Klappenlängen in der Grundform: Spitze → Fußpunkt des Verzweigungs-Scharniers
   const V = g.fold.vertices_coords, X = i => [0, 1, 2].map(k => sim.pos[3 * i + k]);
-  const vid = p => V.findIndex(v => Math.hypot(v[0] - p[0], v[1] - p[1]) < 1e-7);
+  const vid = p => V.findIndex(v => Math.hypot(v[0] + 0.5 - p[0], v[1] + 0.5 - p[1]) < 1e-7);
   // (Baum mit Stubs: Klappe = Blatt bis zum nächsten Verzweigungsknoten; längere Pfade über Scharniere)
   const pathNodesHas = (inf, a, b, len) => Math.abs(Math.hypot(P.get(a)[0] - P.get(b)[0], P.get(a)[1] - P.get(b)[1]) - s * inf.dist[a][b]) < 1e-9 && inf.dist[a][b] > len;
   for (const { leaf, length } of flapsOf(g.layout.W, info)) {

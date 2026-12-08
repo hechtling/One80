@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTree } from '../js/tree.js';
 import { generateCP, flapsFromTree, pack } from '../js/generate.js';
-import { FoldSim } from '../js/sim.js';
+import { FoldSim, foldFlat } from '../js/sim.js';
 
 function fold(f) {
   const s = new FoldSim(f);
@@ -49,3 +49,51 @@ for (const square of [true, false]) {
       assert.ok(Math.abs(d(P(at(x, y)), hub) - 0.25) < 0.03, `Spitze ${x},${y}`);
   });
 }
+
+// ---------- M5: allgemeiner Generator nach der Baum-Methode ----------
+import { treeMakerCP, flapsOf } from '../js/treemaker.js';
+import { checkFoldability } from '../js/check.js';
+
+function randomTree(seed) { // zufälliger Baum mit 4–8 Spitzen und freien Längen
+  let x = seed; const r = () => ((x = (x * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const nodes = [{ name: 'r' }], edges = [], nl = 4 + Math.floor(r() * 5), ni = 1 + Math.floor(r() * 3);
+  for (let i = 1; i <= ni; i++) { nodes.push({ name: 'i' + i }); edges.push({ a: Math.floor(r() * i), b: i, length: +(0.2 + r() * 0.8).toFixed(2) }); }
+  for (let k = 0; k < nl; k++) { const id = nodes.length; nodes.push({ name: 'l' + k }); edges.push({ a: Math.floor(r() * (ni + 1)), b: id, length: +(0.2 + r() * 0.8).toFixed(2) }); }
+  return { nodes, edges };
+}
+const m5 = [['Vierbeiner', buildTree('vierbeiner', {})], ['Vogel', buildTree('vogel', {})], ['Insekt', buildTree('insekt', {})], ['Zufallsbaum', randomTree(3)]];
+
+for (const [name, tree] of m5) test(`M5 Baum-Methode: ${name} – Packing, gültiger CP, Simulation, Klappenlängen`, () => {
+  const g = treeMakerCP(tree), { P, s, info, W } = g.layout;
+  // Packing: alle Blattabstände ≥ Maßstab · Baumabstand, alle Spitzen auf dem Papier
+  const ls = [...P.keys()];
+  for (const p of P.values()) assert.ok(p.every(v => v >= -1e-12 && v <= 1 + 1e-12));
+  for (let i = 0; i < ls.length; i++) for (let j = i + 1; j < ls.length; j++) {
+    const a = P.get(ls[i]), b = P.get(ls[j]);
+    assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) >= s * info.dist[ls[i]][ls[j]] - 1e-9, `Abstand ${ls[i]}–${ls[j]}`);
+  }
+  // alle Klappen des Baums kommen vor (Stubs sind zusätzliche Klappen)
+  const orig = flapsOf(tree).length, all = flapsOf(W, info);
+  assert.ok(all.length >= orig);
+  // CP gültig
+  assert.ok(checkFoldability(g.fold).ok, 'CP nicht flach faltbar');
+  // Simulation
+  const sim = foldFlat(g.fold);
+  assert.ok(sim.strain() < 0.02, `Dehnung ${sim.strain()}`);
+  // Klappenlängen in der Grundform: Spitze → Verzweigungspunkt auf einem aktiven Pfad (±5 %)
+  const V = g.fold.vertices_coords, X = i => [0, 1, 2].map(k => sim.pos[3 * i + k]);
+  const vid = p => V.findIndex(v => Math.hypot(v[0] + 0.5 - p[0], v[1] + 0.5 - p[1]) < 1e-6);
+  const active = (a, b) => Math.abs(Math.hypot(P.get(a)[0] - P.get(b)[0], P.get(a)[1] - P.get(b)[1]) - s * info.dist[a][b]) < 1e-7;
+  let checked = 0;
+  for (const { leaf, length } of all) {
+    const other = ls.find(k => k !== leaf && active(leaf, k) && info.dist[leaf][k] > length + 1e-9);
+    if (other === undefined) continue;
+    const q = P.get(leaf), r = P.get(other), u = s * length / Math.hypot(r[0] - q[0], r[1] - q[1]);
+    const hub = vid([q[0] + (r[0] - q[0]) * u, q[1] + (r[1] - q[1]) * u]);
+    assert.ok(hub >= 0, `kein Faltpunkt am Klappenansatz von ${leaf}`);
+    const d = Math.hypot(...X(vid(q)).map((c, k) => c - X(hub)[k]));
+    assert.ok(Math.abs(d - s * length) < 0.05 * s * length, `Klappe ${leaf}: ${d.toFixed(4)} statt ${(s * length).toFixed(4)}`);
+    checked++;
+  }
+  assert.ok(checked >= orig, `nur ${checked} von ${orig} Klappen geprüft`);
+});

@@ -13,6 +13,7 @@ export class FoldSim {
     this.facetK = opts.facetK ?? 0.7;
     this.damping = opts.damping ?? 0.45;
     this.dt = opts.dt ?? 0.004;
+    this.safety = opts.safety ?? 1;
     this.percent = 0;
     this.build(fold);
   }
@@ -75,6 +76,7 @@ export class FoldSim {
 
     this.stiff = new Float64Array(n);
     this.updateSub();
+    this.age = 0; this.saved = null;
   }
 
   // Stabiler Zeitschritt: die steifste Stelle (kurze Kanten, spitze oder stark gestauchte Dreiecke) bestimmt
@@ -95,7 +97,7 @@ export class FoldSim {
       st[cr.a] += w; st[cr.b] += w; st[cr.c] += w; st[cr.d] += w;
     }
     let m = 1e-12; for (let i = 0; i < st.length; i++) if (st[i] > m) m = st[i];
-    this.sub = Math.max(1, Math.min(64, Math.ceil(this.dt * Math.sqrt(m))));
+    this.sub = Math.max(1, Math.min(64, Math.ceil(this.dt * Math.sqrt(m) / (this.safety ?? 1))));
   }
 
   setPercent(p) { this.percent = Math.max(0, Math.min(1, p)); }
@@ -167,10 +169,10 @@ export class FoldSim {
       }
     }
     // Integration (semi-implizit) + leichte globale Dämpfung
-    const dt = this.dt / this.sub;
+    const dt = this.dt / this.sub, keep = Math.pow(0.999, 1 / this.sub); // Dämpfung je Zeiteinheit unabhängig von Teilschritten
     let mx = 0, my = 0, mz = 0;
     for (let i = 0; i < P.length; i += 3) {
-      Vv[i] = (Vv[i] + F[i] * dt) * 0.999; Vv[i + 1] = (Vv[i + 1] + F[i + 1] * dt) * 0.999; Vv[i + 2] = (Vv[i + 2] + F[i + 2] * dt) * 0.999;
+      Vv[i] = (Vv[i] + F[i] * dt) * keep; Vv[i + 1] = (Vv[i + 1] + F[i + 1] * dt) * keep; Vv[i + 2] = (Vv[i + 2] + F[i + 2] * dt) * keep;
       mx += Vv[i]; my += Vv[i + 1]; mz += Vv[i + 2];
     }
     mx /= this.n; my /= this.n; mz /= this.n; // kein Wegdriften
@@ -186,8 +188,28 @@ export class FoldSim {
   // n Schritte; liefert maximale Geschwindigkeit (für "in Ruhe"-Erkennung)
   run(n) {
     let v = 0;
-    for (let i = 0; i < n * this.sub; i++) v = this.step();
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < this.sub; k++) v = this.step();
+      if (++this.age % 20 === 0) this.guard();
+    }
     return v;
+  }
+
+  // Schutz gegen numerisches Aufschaukeln: springt die Dehnung plötzlich, zurück zum letzten guten Stand
+  // und mit halbem Zeitschritt weiter (stark gestauchte Dreiecke machen das Modell örtlich steifer).
+  guard() {
+    const st = this.strain();
+    if (this.saved && st > 0.3 && st > 3 * this.saved.strain + 0.1 && this.sub < 64) {
+      this.pos.set(this.saved.pos); this.vel.set(this.saved.vel);
+      this.creases.forEach((c, i) => { c.theta = this.saved.theta[i]; });
+      this.sub = Math.min(64, this.sub * 2);
+      this.retries = (this.retries || 0) + 1;
+      return;
+    }
+    if (!this.saved) this.saved = { pos: new Float64Array(this.pos.length), vel: new Float64Array(this.vel.length), theta: new Float64Array(this.creases.length) };
+    this.saved.pos.set(this.pos); this.saved.vel.set(this.vel);
+    this.creases.forEach((c, i) => { this.saved.theta[i] = c.theta; });
+    this.saved.strain = st;
   }
 
   // größte relative Längenabweichung (Qualitätsmaß)
@@ -262,4 +284,19 @@ export function earClip(V, face) {
   const rec = (i, j) => { if (j - i < 2) return; const k = cut[i][j]; out.push([face[i], face[k], face[j]]); rec(i, k); rec(k, j); };
   rec(0, n - 1);
   return out;
+}
+
+// Ganz falten: das Feder-Modell kann je nach Faltreihenfolge in einem falschen lokalen Minimum landen
+// (nicht-starre Muster sind unterwegs stark gedehnt). Mehrere Abläufe probieren, den besten behalten.
+export function foldFlat(fold, { protocols = [[20, 800], [10, 400], [1, 0], [40, 200]], relax = 3000, tol = 0.02, ...opts } = {}) {
+  let best = null;
+  for (const [steps, n] of protocols) {
+    const s = new FoldSim(fold, opts);
+    for (let k = 1; k <= steps; k++) { s.setPercent(k / steps); s.run(n); }
+    s.run(relax);
+    const st = s.strain();
+    if (!best || st < best.strain()) best = s;
+    if (st < tol) break;
+  }
+  return best;
 }
