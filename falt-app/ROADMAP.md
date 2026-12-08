@@ -2,7 +2,7 @@
 
 Ziel: Android-Tablet-App, die Origami-Modelle (Tiere) automatisch entwirft,
 das Crease Pattern (CP) erzeugt, prüft und in 3D faltet.
-Stand: M1–M7 umgesetzt, M5 mit allgemeinem Generator nach der Baum-Methode (M5b), Ausformen auch für Baum-Methode-CPs (A2), gerader Körper (A2b), Ausformen-Richtungen bei Extremwerten (A2c) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
+Stand: M1–M7 umgesetzt, M5 mit allgemeinem Generator nach der Baum-Methode (M5b), Ausformen auch für Baum-Methode-CPs (A2), gerader Körper (A2b), Ausformen-Richtungen bei Extremwerten (A2c), Regler-Simulation robust (A3) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
 
 Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One80). Three.js (3D, in `vendor/`), FOLD-Format. Geometrie bisher eigener Code (rabbit-ear erst bei Bedarf).
 
@@ -53,7 +53,7 @@ Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One
 - Grenzen:
   - Alle Blätter liegen am Rand (keine Mittelklappen) → Maßstab kleiner als optimal (Vierbeiner 0,34, Vogel 0,35, Insekt 0,26 der Papierbreite je Baumlänge)
   - Ungenutzter Papierrest wird zu Zusatzklappen (Stubs), die man einfalten muss; mit A2b manchmal eine Zusatzklappe mehr (Ecken-Stub + Lücken-Stub am selben Knoten)
-  - Die Feder-Simulation kann je nach Faltablauf (Regler-Tempo) im falschen lokalen Minimum landen (sichtbar als Dehnung); dann mit „Flach“ zurück und in anderem Tempo falten. Der CP selbst ist gültig.
+  - Die Feder-Simulation konnte je nach Regler-Tempo im falschen lokalen Minimum landen; seit A3 fährt sie das Ziel mit Rampe an und faltet bei Dehnung > 2 % selbst neu.
   - Ausformen: M7 für das einfache Layout, A2 für Baum-Methode-CPs
   - Rechenzeit 0,2–0,8 s je Muster (Insekt am längsten; A2b rechnet die Rand-Kette zweimal)
 
@@ -78,9 +78,9 @@ Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One
 - **Fertig wenn:** aus der Grundform entsteht ein erkennbares Tier in 3D
 
 ## Übergabe
-- **Letzter Stand:** Branch `claude/skill-roadmap-task-omnecv` (A2c: Ausformen-Richtungen bei Extremwerten, Stichprobe 115/120). Neue Sitzung: diesen Branch holen (`git fetch origin <branch> && git merge FETCH_HEAD`), dann weiter mit der ersten offenen Aufgabe unten.
+- **Letzter Stand:** Branch `claude/skill-roadmap-task-iaj3ur` (A3: Regler-Simulation robust – Rampe + Wächter, alle Vorlagen + 10 Zufallsbäume < 2 %). Neue Sitzung: diesen Branch holen (`git fetch origin <branch> && git merge FETCH_HEAD`), dann weiter mit der ersten offenen Aufgabe unten.
 - Arbeitsweise: Skill `.claude/skills/weiter/SKILL.md` (Befehl `/weiter`)
-- Tests: `cd falt-app && npm test` (≈ 40 s, alle müssen grün sein)
+- Tests: `cd falt-app && npm test` (≈ 60 s, alle müssen grün sein)
 
 ## Nächste Aufgaben
 Reihenfolge = Priorität. 👤 = nur am Tablet/von Hand möglich (überspringen, nur erinnern).
@@ -100,8 +100,10 @@ Reihenfolge = Priorität. 👤 = nur am Tablet/von Hand möglich (überspringen,
   - Ursachen und Abhilfe: (1) Kurze Beine (Länge ≈ 2 w) reichten mit der Geraden unter θ/2 nur knapp 30 % nach unten ⇒ `bestAngle`: reicht die Spitze < 60 % in Zielrichtung, wird die Gerade (Kreuzung bis 95 % der Klappe, Richtungsfehler ≤ 45°) gewählt, mit der sie am weitesten reicht. (2) Sehr kurzer Hals: Kopf wurde für den Hals-Weg reserviert, der Hals ließ sich aber nur steil umstülpen ⇒ Hals-Weg nur, wenn die Hals-Gerade ≤ 60° steil ist, sonst Kopf direkt. (3) Vogel ohne Schwanz: vorn/hinten hing am Schwanz ⇒ ohne Schwanz gilt der Wurzelknoten (Hüfte) als hinten. (4) Nullpunkt der 3D-Lage war die Mitte der flachen Grundform (langer Schnabel liegt dort weit hinten) ⇒ jetzt Mitte des Körpers.
   - Test: `test/shapetree.test.js` „A2c“ (6 vorher falsche Fälle: CP gültig, starr, alle Richtungen mit Schwelle 30 %; schlägt mit altem Code fehl). In der App angesehen (Vogel ohne Schwanz, Vierbeiner mit kurzem Hals, Insekt mit kurzen Beinen).
   - Grenzen: Die 5 übrigen Fälle haben Klappen kürzer als die Streifenhöhe w (Beine 0,01/0,05, Flügel 0,01–0,07 ⇒ 0,003–0,017 Papierbreite); die bleiben längs des Körpers liegen. Ginge nur mit feinerem Verdünnen (mehr als ~9 Ziehharmonika-Falten), von Hand ohnehin kaum faltbar.
-- [ ] **A3 Faltsimulation am Regler robust:** Dehnung beim Falten überwachen; landet die Simulation im falschen Minimum, automatisch mit anderem Ablauf neu (wie `foldFlat`) oder Grundform aus A2 als Ziel nutzen.
-  - Fertig wenn: alle Vorlagen + 10 Zufallsbäume bei schnellem und langsamem Regler < 2 % Dehnung
+- [x] **A3 Faltsimulation am Regler robust** – `js/sim.js`, in der App an
+  - Ursache: Regler-Sprung 0 → 100 % setzte alle Zielwinkel auf einmal ⇒ falsches Minimum (vorher Insekt 18,6 %, Zufallsbaum 2 bis 300 % Dehnung, auch nach langem Weiterrechnen). Abhilfe: (1) Rampe – das Reglerziel wird mit höchstens 1/600 je Lauf-Schritt angefahren (auch rückwärts), ein Sprung wirkt wie langsames Ziehen. (2) Wächter – nur bei 100 % (Zwischenstufen sind von Natur aus gedehnt): in Ruhe, nach 1500 Schritten mit < 1 % oder spätestens nach 4000 Schritten Dehnung prüfen; über 2 % flach neu falten mit halber Rampe (+ kleine Störung ab Versuch 3), höchstens 3 Neuversuche, bester Stand bleibt. Status im 3D-Kopf („faltet neu (Versuch 2)“, „in Ruhe“, „Dehnung x %“).
+  - Test: `test/regler.test.js` (Vogelbasis + 3 Vorlagen + 10 Zufallsbäume bei schnellem und langsamem Regler < 2 %; ohne Rampe landen Insekt/Zufallsbaum 2 im falschen Minimum und der Wächter rettet sie). Messskript `node tools/simprobe.mjs` (auch „Stopp bei 50 %“ und „zurück auf 0 und wieder 100 %“: alle < 1,1 %, dort griff der Wächter 5× mit Versuch 2). In der App angesehen (Insekt, Regler-Sprung → Grundform, „in Ruhe“).
+  - Grenzen: volle Faltung braucht jetzt mind. 600 Lauf-Schritte (am Tablet je nach Muster ~0,5–2 s); Neuversuche dauern länger. Geprüft wird nur bei 100 %; „Grundform aus A2 als Ziel“ nicht nötig gewesen. `npm test` dauert jetzt ≈ 60 s (→ A5).
 - [ ] **A4 Spitzen im Inneren (bessere Effizienz):** Packing erlaubt innere Blätter (nicht nur Rand), Einrücken für Polygone mit inneren Spitzen; weniger Zusatzklappen.
   - Fertig wenn: Maßstab Vierbeiner/Vogel/Insekt ≥ 20 % besser als jetzt (0,34/0,35/0,26), alle M5-Tests weiter grün
 - [ ] **A5 Kleinigkeiten:** Simulationstests getrennt (`npm test` schnell, `npm run test:sim` langsam); Zusatzklappen im CP farbig markieren
