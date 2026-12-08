@@ -598,7 +598,7 @@ export function moleculeSegments(L) {
       if (seg) { const mv = hingeMV(v, f.a.leaf, f.b.leaf); add(seg[0], seg[1], 'hinge', mv, mv); }
     }
   }
-  segs.rings = rings;
+  segs.rings = rings; segs.faces = faces;
   return segs;
 }
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -752,7 +752,7 @@ function mergeCollinear(segs) {
     }
     out.push(...list.filter(Boolean));
   }
-  out.rings = segs.rings;
+  out.rings = segs.rings; out.faces = segs.faces;
   return out;
 }
 
@@ -806,7 +806,7 @@ function buildCP(L, opts) {
   }
   fold.vertices_coords = fold.vertices_coords.map(([x, y]) => [x - 0.5, y - 0.5]); // App-Konvention: Papier −0,5…0,5
   const kind = fold.kind; delete fold.kind; delete fold.fix; delete fold.pref;
-  return { fold, layout: L, kind, mvStage };
+  return { fold, layout: L, kind, mvStage, faces: segs.faces };
 }
 function segCross(a, b, c, d) {
   const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);

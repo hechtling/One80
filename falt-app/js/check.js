@@ -5,6 +5,7 @@
 // Randknoten werden nicht geprüft. Globale Schichtung (Durchdringung) prüft dies nicht.
 
 const TOL = 1e-6; // Radiant
+const TOL_SECTOR = 1e-5; // "strikt kleiner" erst ab 0,0006° (gleich große Sektoren sind sonst Rechenrauschen)
 
 export function checkFoldability(fold) {
   const V = fold.vertices_coords, E = fold.edges_vertices, A = fold.edges_assignment;
@@ -40,7 +41,7 @@ export function checkFoldability(fold) {
     if (!unknown && n >= 4) {
       for (let i = 0; i < n; i++) {
         const prev = sec[(i + n - 1) % n], next = sec[(i + 1) % n];
-        if (sec[i] < prev - TOL && sec[i] < next - TOL && rays[i].asg === rays[(i + 1) % n].asg) {
+        if (sec[i] < prev - TOL_SECTOR && sec[i] < next - TOL_SECTOR && rays[i].asg === rays[(i + 1) % n].asg) {
           errors.push(`Groß-klein-groß: beide Falten am ${deg(sec[i])}°-Sektor sind ${rays[i].asg === 'M' ? 'Berg' : 'Tal'}`);
           break;
         }

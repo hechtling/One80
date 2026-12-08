@@ -8,6 +8,7 @@ import { TreeView } from './treeview.js';
 import { generateCP } from './generate.js';
 import { treeMakerCP } from './treemaker.js';
 import { buildShaping, quadrupedHeight } from './shape.js';
+import { buildTreeShaping } from './shapetree.js';
 import { layoutPage, toSVG, toPDF, thumbSVG } from './export.js';
 import { createCollection } from './collection.js';
 import { saveFile } from './share.js';
@@ -22,6 +23,9 @@ cpView.onVertex = b => {
 };
 let fold, sim;
 let shaping = null; // Ausformen (M7): { sh, k, t, play: null | 'step' | 'all' }
+// Ausformen für Baum-Methode-CPs (A2): letztes erzeugtes Muster + alle FOLD-Objekte, die dazu passen
+let treeGen = null; // { g, sh, folds: Set }
+const canTreeShape = f => !!treeGen?.folds.has(f);
 
 function showCP(f, rep) {
   cpView.show(f, rep);
@@ -36,7 +40,7 @@ function load(f) {
   fold = f;
   shapeStop();
   showCP(fold, checkFoldability(fold));
-  $('#shape-btn').hidden = !quadrupedHeight(fold);
+  $('#shape-btn').hidden = !(canTreeShape(fold) || quadrupedHeight(fold));
   sim = new FoldSim(fold);
   sim.setPercent($('#pct').value / 100);
   view.setModel(sim.pos, sim.tris, fold.edges_vertices.map(([a, b], i) => ({ a, b, asg: fold.edges_assignment[i] })));
@@ -70,9 +74,16 @@ $('#pct').addEventListener('input', e => setPct(+e.target.value));
 
 // ---------- Ausformen (M7): Standardschritte nach der Grundform ----------
 function shapeStart() {
-  const h = quadrupedHeight(fold);
-  if (!h) return;
-  const sh = buildShaping(h);
+  let sh;
+  if (canTreeShape(fold)) {
+    try { sh = treeGen.sh ??= buildTreeShaping(treeGen.g); }
+    catch (e) { alert('Ausformen nicht möglich:\n' + e.message); return; }
+    treeGen.folds.add(sh.fold);
+  } else {
+    const h = quadrupedHeight(fold);
+    if (!h) return;
+    sh = buildShaping(h);
+  }
   fold = sh.fold;
   showCP(fold, sh.check);
   const cnt = k => fold.edges_assignment.filter(a => a === k).length;
@@ -81,6 +92,10 @@ function shapeStart() {
   const tris = fold.faces_vertices.flatMap(f => earClip(fold.vertices_coords, f).flat());
   shaping = { sh, k: 0, t: 0, play: null };
   view.setModel(sh.pose(0, 0), tris, fold.edges_vertices.map(([a, b], i) => ({ a, b, asg: fold.edges_assignment[i] })));
+  // Kamera so, dass Grundform und fertiges Tier ganz zu sehen sind
+  const p0 = sh.pose(0, 0), p1 = sh.pose(sh.steps.length - 1, 1), both = new Float64Array(p0.length * 2);
+  both.set(p0); both.set(p1, p0.length);
+  view.frame(both);
   $('#shape-ctl').hidden = false;
   document.querySelector('.fold-ctl:not(.shape-ctl)').hidden = true;
   $('#sim-info').textContent = 'Ausformen';
@@ -236,6 +251,7 @@ const actions = {
         info.textContent = `Baum-Methode · ${L.info.leaves.length - stubs} Klappen · Maßstab ${L.s.toFixed(3)}`
           + (stubs ? ` · ${stubs} Zusatzklappe${stubs > 1 ? 'n' : ''} (Papierrest, einfalten)` : '')
           + ` · ${ck.ok ? 'gültig ✓' : 'Fehler ✗'}`;
+        treeGen = { g, sh: null, folds: new Set([g.fold]) };
         setPct(0); load(g.fold); setMode('cp');
         $('#cp-info').textContent += ' · ' + info.textContent;
         return;
@@ -345,6 +361,7 @@ function collLoad(id) {
     loadTree(r.tree, r.photo);
     const f = parseFOLD(m.fold);
     f.frame_title = m.name;
+    adoptTreeGen(f);
     setPct(0); load(f); setMode('cp');
     currentId = id; currentName = m.name;
     $('#coll-sheet').hidden = true;
@@ -359,6 +376,24 @@ $('#coll-file').addEventListener('change', async e => {
   renderColl();
 });
 
+// Geladenes Muster aus dem aktuellen Körperbau neu erzeugen; passt es (Grundform oder ausgeformt),
+// gibt es auch dafür „Ausformen“
+const sameCP = (a, b) => a.vertices_coords.length === b.vertices_coords.length && a.edges_vertices.length === b.edges_vertices.length
+  && a.vertices_coords.every(p => b.vertices_coords.some(q => Math.abs(p[0] - q[0]) < 1e-6 && Math.abs(p[1] - q[1]) < 1e-6));
+function adoptTreeGen(f) {
+  if (!tree || f.vertices_coords.length < 10) return;
+  try {
+    if (treeGen && [...treeGen.folds].some(x => sameCP(x, f))) { treeGen.folds.add(f); return; }
+    const g = treeMakerCP(tree, { title: TEMPLATES[tree.template].name });
+    const cand = { g, sh: null, folds: new Set([g.fold]) };
+    if (sameCP(g.fold, f)) { treeGen = cand; treeGen.folds.add(f); return; }
+    if (f.vertices_coords.length > g.fold.vertices_coords.length) {
+      cand.sh = buildTreeShaping(g);
+      if (sameCP(cand.sh.fold, f)) { treeGen = cand; treeGen.folds.add(cand.sh.fold); treeGen.folds.add(f); }
+    }
+  } catch { /* kein Baum-Methode-Muster */ }
+}
+
 let start;
 try { const t = localStorage.getItem('falt.last'); if (t) start = parseFOLD(t); } catch { /* ignorieren */ }
 load(start || emptySquare());
@@ -366,3 +401,4 @@ let startTree;
 try { const t = localStorage.getItem('falt.tree'); if (t) startTree = treeFromJSON(t); } catch { /* ignorieren */ }
 loadTree(startTree?.tree || buildTree('vierbeiner', {}), startTree?.photo || null);
 requestAnimationFrame(frame);
+setTimeout(() => { adoptTreeGen(fold); if (!shaping) $('#shape-btn').hidden = !(canTreeShape(fold) || quadrupedHeight(fold)); }, 50);

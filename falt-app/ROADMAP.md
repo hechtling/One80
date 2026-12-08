@@ -2,7 +2,7 @@
 
 Ziel: Android-Tablet-App, die Origami-Modelle (Tiere) automatisch entwirft,
 das Crease Pattern (CP) erzeugt, prüft und in 3D faltet.
-Stand: M1–M7 umgesetzt, M5 mit allgemeinem Generator nach der Baum-Methode (M5b) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
+Stand: M1–M7 umgesetzt, M5 mit allgemeinem Generator nach der Baum-Methode (M5b), Ausformen auch für Baum-Methode-CPs (A2) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
 
 Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One80). Three.js (3D, in `vendor/`), FOLD-Format. Geometrie bisher eigener Code (rabbit-ear erst bei Bedarf).
 
@@ -47,13 +47,13 @@ Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One
 - [x] Berg/Tal aus der Schichtung (Euler-Tour des flach gefalteten Baums): Grate Tal, Scharniere Berg außer an der „Rückseite“ je Knoten; Grate jenseits des Medians folgen dem Scharnier. Gussets weich. Passt es lokal nicht, werden erst die weichen Falten freigegeben, zuletzt Suche (Propagation + Höhenlinien-Ringe). In allen Tests reicht Stufe 0 (feste Zuordnung).
 - [x] Netz: CP wird mit `check.js` geprüft; scheitert er, werden bis zu 4 Layouts mit anderem Startwert probiert
 - [x] Simulation robuster: Triangulierung mit bester Dreiecksqualität statt Ear-Clipping, Teilschritte nach Steifigkeit, dt-unabhängige Dämpfung, Rücksprung bei Explosion; `foldFlat` probiert mehrere Faltabläufe
-- [x] Oberfläche: „Muster erzeugen“ nutzt die Baum-Methode für alle Vorlagen (Info: Klappen, Maßstab, Zusatzklappen). Beim Vierbeiner Häkchen „Einfach“ = altes festes Layout (mit „Ausformen“, M7); scheitert die Baum-Methode, Rückfall auf das alte Layout. „Ausformen“ blendet sich bei Baum-Methode-CPs aus.
+- [x] Oberfläche: „Muster erzeugen“ nutzt die Baum-Methode für alle Vorlagen (Info: Klappen, Maßstab, Zusatzklappen). Beim Vierbeiner Häkchen „Einfach“ = altes festes Layout (mit „Ausformen“, M7); scheitert die Baum-Methode, Rückfall auf das alte Layout. „Ausformen“ für Baum-Methode-CPs: siehe A2 (`js/shapetree.js`).
 - Test: `test/treemaker.test.js` (Packing, Sterne) und `test/generate.test.js` (Vierbeiner, Vogel, Insekt, Zufallsbaum: Abstände, CP gültig, Dehnung < 2 %, Klappenlängen in der Grundform ±5 %). Zusätzlich lokal geprüft: 140 Zufallsbäume/zufällige Vorlagen-Parameter alle gültig.
 - Grenzen:
   - Alle Blätter liegen am Rand (keine Mittelklappen) → Maßstab kleiner als optimal (Vierbeiner 0,34, Vogel 0,35, Insekt 0,26 der Papierbreite je Baumlänge)
   - Ungenutzter Papierrest wird zu Zusatzklappen (Stubs), die man einfalten muss
   - Die Feder-Simulation kann je nach Faltablauf (Regler-Tempo) im falschen lokalen Minimum landen (sichtbar als Dehnung); dann mit „Flach“ zurück und in anderem Tempo falten. Der CP selbst ist gültig.
-  - Ausformen (M7) nur für das einfache Vierbeiner-Layout
+  - Ausformen: M7 für das einfache Layout, A2 für Baum-Methode-CPs
   - Rechenzeit 0,2–0,6 s je Muster (Insekt am längsten)
 
 - **Fertig wenn:** jeder Baum (Vierbeiner, Vogel, Insekt, freie Bäume) ergibt einen gültigen CP, der sich zur Grundform mit richtigen Klappenlängen faltet ✅
@@ -73,20 +73,25 @@ Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One
 - [x] Weg: eigene Starrkörper-Faltung statt Feder-Simulation. Die Grundform faltet exakt flach (Spiegelung je Fläche); jeder Schritt dreht Flächengruppen um eine Gerade durch alle gemeinsamen Punkte ⇒ keine Dehnung, kein Einschwingen, auf dem Tablet sofort. Schwanz/Kopf-Spitze beim Öffnen per geschlossener Lösung (Mittellinie bleibt in der Symmetrieebene)
 - [x] Neue Falzlinien (Urbilder der Achsen) kommen in den CP, Berg/Tal aus der Drehrichtung; erweiterter CP wird mit `check.js` geprüft, gedruckt/gespeichert. Neue Falten haben Faltwinkel 0, die Feder-Simulation faltet also weiter die Grundform
 - Test: `test/shape.test.js` (erweiterter CP gültig + wiedererkannt; alle Schritte Dehnung < 1e-6; Beinspitzen unter dem Körper, links/rechts getrennt, Kopf vorn oben, Schwanz hinten oben; Simulation des erweiterten CP < 2 % Dehnung)
-- Grenzen: Umstülpen als Drehung des Lagenstapels animiert (Endlage gleich, Lagenreihenfolge nicht modelliert); Körper oben offen (V-Form); Ohren/Kopfform fehlen; nur einfaches Vierbeiner-Layout aus M5 (Häkchen „Einfach“), bei Baum-Methode-CPs ausgeblendet
+- Grenzen: Umstülpen als Drehung des Lagenstapels animiert (Endlage gleich, Lagenreihenfolge nicht modelliert); Körper oben offen (V-Form); Ohren/Kopfform fehlen; nur einfaches Vierbeiner-Layout aus M5 (Häkchen „Einfach“); Baum-Methode-CPs siehe A2
 - **Fertig wenn:** aus der Grundform entsteht ein erkennbares Tier in 3D
 
 ## Übergabe
-- **Letzter Stand:** Branch `ccr-b3a837bb-yxqruz` (Commit nach M5b). Neue Sitzung: diesen Branch holen (`git fetch origin <branch> && git merge FETCH_HEAD`), dann weiter mit der ersten offenen Aufgabe unten.
+- **Letzter Stand:** Branch `ccr-84e677be-ofanwz` (A2: Ausformen für Baum-Methode-CPs). Neue Sitzung: diesen Branch holen (`git fetch origin <branch> && git merge FETCH_HEAD`), dann weiter mit der ersten offenen Aufgabe unten.
 - Arbeitsweise: Skill `.claude/skills/weiter/SKILL.md` (Befehl `/weiter`)
-- Tests: `cd falt-app && npm test` (≈ 40 s, alle müssen grün sein)
+- Tests: `cd falt-app && npm test` (≈ 45 s, alle müssen grün sein)
 
 ## Nächste Aufgaben
 Reihenfolge = Priorität. 👤 = nur am Tablet/von Hand möglich (überspringen, nur erinnern).
 
 - [ ] **A1 👤 Tablet-Test:** APK bauen lassen (Workflow `build-falt-apk.yml`), installieren; Baum-Methode-Muster (Vogel) erzeugen, drucken (Kontrollstrecke 5 cm nachmessen), von Hand falten. Rückmeldung: nachfaltbar? Zusatzklappen störend?
-- [ ] **A2 Ausformen für Baum-Methode-CPs:** M7 verallgemeinern. Klappen der Grundform aus Baum + Layout erkennen (Spitze, Scharnier am Verzweigungsknoten), je Klappe Starrkörper-Drehung um ihr Scharnier (Beine nach unten, Kopf/Schwanz/Flügel nach außen, Zusatzklappen eingeklappt). Grundform dafür starr flach berechnen (Spiegelung je Fläche wie in `shape.js`).
-  - Fertig wenn: Vierbeiner, Vogel, Insekt ergeben ein erkennbares Tier in 3D; Test: keine Dehnung, alle Spitzen in der erwarteten Richtung; „Ausformen“-Knopf auch bei Baum-Methode-CPs
+- [x] **A2 Ausformen für Baum-Methode-CPs** – `js/shapetree.js`, Knopf „Ausformen“ jetzt auch bei Baum-Methode-CPs (auch nach Laden aus Sammlung/Neustart: Muster wird aus dem Körperbau neu erzeugt und verglichen)
+  - Starrkörper wie M7: flache Grundform per Spiegelung (Spannbaum über lange Kanten, genauer), jede Fläche über die Molekül-Seitenflächen einem Baumpunkt → Klappe/Körper zugeordnet. Rolle aus dem Namen (Bein, Kopf/Schnabel, Schwanz, Hinterleib, Flügel, Ohr/Fühler, Zusatzklappe; freie Bäume: Beine). 3 Schritte: 1. Verdünnen (Ziehharmonika über alle Lagen auf Streifenhöhe w, ≤ 9 Falten) 2. Ausrichten (Umstülpen je Klappe; Vierbeiner-Hals: erst Kopf/Ohren am Halsende umstülpen, dann ganzen Hals nach vorn oben) 3. Spreizen (links/rechts aus der Ebene). Neue Falten im CP, Berg/Tal aus der Drehrichtung, Kamera passt sich an
+  - Test: `test/shapetree.test.js` (Vierbeiner/Vogel/Insekt: erweiterter CP gültig, keine Dehnung in allen Zwischenlagen, Beine unten + richtige Seite, Flügel/Fühler oben, Kopf vorn oben, Schwanz hinten, Vierbeiner-Kopf höchster Punkt; 12 Zufallsbäume/-parameter gültig + starr). Lokal: 118/120 Zufallsfälle alle Richtungen ok (Rest: Klappen < 0,01 zu kurz zum Umstülpen, bleiben liegen)
+  - Nebenbei: `check.js` Groß-klein-groß vergleicht Sektoren mit 1e-5 rad Toleranz (gleich große Sektoren waren durch Rechenrauschen „strikt kleiner“)
+  - Grenzen: In der Grundform zeigen an jedem Verzweigungsknoten alle Äste in dieselbe Richtung ⇒ Körper mit Zusatzklappen-Ansätzen (Vierbeiner) bzw. Bein-Ansätzen (Insekt) liegt im Zickzack, das Tier wird kürzer als der Baum. Umstülpen als Drehung animiert, Lagenreihenfolge/Durchdringung nicht modelliert; Zusatzklappen bleiben längs des Körpers. Erweiterter CP hat 250–480 Punkte ⇒ Feder-Simulation nach „Grundform“ langsam (faltet aber, Vogel 0,04 % Dehnung nach ~30 s im Test)
+- [ ] **A2b Körper gestreckt:** Zickzack-Körper vermeiden – im Generator Zusatzklappen nicht auf der Körperachse ansetzen (an Knoten statt „Ansatz“ mitten auf Hüfte–Schulter) oder beim Ausformen den Körper per Umstülpen strecken.
+  - Fertig wenn: Vierbeiner Hüfte–Schulter im ausgeformten Modell ≥ 80 % der Baumlänge × Maßstab, alle A2-Tests grün
 - [ ] **A3 Faltsimulation am Regler robust:** Dehnung beim Falten überwachen; landet die Simulation im falschen Minimum, automatisch mit anderem Ablauf neu (wie `foldFlat`) oder Grundform aus A2 als Ziel nutzen.
   - Fertig wenn: alle Vorlagen + 10 Zufallsbäume bei schnellem und langsamem Regler < 2 % Dehnung
 - [ ] **A4 Spitzen im Inneren (bessere Effizienz):** Packing erlaubt innere Blätter (nicht nur Rand), Einrücken für Polygone mit inneren Spitzen; weniger Zusatzklappen.

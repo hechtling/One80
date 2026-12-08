@@ -29,28 +29,28 @@ export const SHAPE_STEPS = [
 ];
 
 // ---------- 2D-Affinabbildungen [a,b,c,d,e,f]: x' = a x + b y + e, y' = c x + d y + f ----------
-const ap = (m, [x, y]) => [m[0] * x + m[1] * y + m[4], m[2] * x + m[3] * y + m[5]];
-const mul = (A, B) => [A[0] * B[0] + A[1] * B[2], A[0] * B[1] + A[1] * B[3], A[2] * B[0] + A[3] * B[2],
+export const ap = (m, [x, y]) => [m[0] * x + m[1] * y + m[4], m[2] * x + m[3] * y + m[5]];
+export const mul = (A, B) => [A[0] * B[0] + A[1] * B[2], A[0] * B[1] + A[1] * B[3], A[2] * B[0] + A[3] * B[2],
   A[2] * B[1] + A[3] * B[3], A[0] * B[4] + A[1] * B[5] + A[4], A[2] * B[4] + A[3] * B[5] + A[5]];
-const det = m => m[0] * m[3] - m[1] * m[2];
-function reflect(P, D) { // Spiegelung an der Geraden durch P mit Richtung D (Einheitsvektor)
+export const det = m => m[0] * m[3] - m[1] * m[2];
+export function reflect(P, D) { // Spiegelung an der Geraden durch P mit Richtung D (Einheitsvektor)
   const c = D[0] * D[0] - D[1] * D[1], s = 2 * D[0] * D[1];
   return [c, s, s, -c, P[0] - c * P[0] - s * P[1], P[1] - s * P[0] + c * P[1]];
 }
-const norm = v => { const l = Math.hypot(...v); return v.map(x => x / l); };
+export const norm = v => { const l = Math.hypot(...v); return v.map(x => x / l); };
 
 // ---------- 3D-Drehung um eine Achse (Punkt P, Richtung D) ----------
-function rotate(p, P, D, a) {
+export function rotate(p, P, D, a) {
   if (!a) return p;
   const v = [p[0] - P[0], p[1] - P[1], p[2] - P[2]], c = Math.cos(a), s = Math.sin(a);
   const k = D[0] * v[0] + D[1] * v[1] + D[2] * v[2];
   const x = [D[1] * v[2] - D[2] * v[1], D[2] * v[0] - D[0] * v[2], D[0] * v[1] - D[1] * v[0]];
   return [0, 1, 2].map(i => P[i] + v[i] * c + x[i] * s + D[i] * k * (1 - c));
 }
-const to3 = ([s, h]) => [s, 0, h];
+export const to3 = ([s, h]) => [s, 0, h];
 
 // Flache Lage der Grundform: je Fläche eine Isometrie CP → Ebene (Spiegelung an jeder M/V-Falte)
-function flatMaps(fold) {
+export function flatMaps(fold) {
   const F = fold.faces_vertices, V = fold.vertices_coords;
   const asg = new Map(), adj = new Map();
   const key = (a, b) => a < b ? `${a}_${b}` : `${b}_${a}`;
@@ -60,25 +60,32 @@ function flatMaps(fold) {
     if (!adj.has(kk)) adj.set(kk, []);
     adj.get(kk).push(fi);
   }));
+  // Spannbaum über die jeweils längste Kante (kurze Kanten geben eine ungenaue Spiegelrichtung)
   const M = [];
   M[0] = [1, 0, 0, 1, 0, 0];
-  const q = [0];
-  while (q.length) {
-    const fi = q.shift();
-    F[fi].forEach((a, k) => {
-      const b = F[fi][(k + 1) % F[fi].length], kk = key(a, b);
-      for (const g of adj.get(kk)) {
-        if (M[g]) continue;
-        const s = asg.get(kk);
-        M[g] = s === 'M' || s === 'V' ? mul(M[fi], reflect(V[a], norm([V[b][0] - V[a][0], V[b][1] - V[a][1]]))) : M[fi];
-        q.push(g);
-      }
-    });
+  const front = [];
+  const open = fi => F[fi].forEach((a, k) => {
+    const b = F[fi][(k + 1) % F[fi].length];
+    front.push({ fi, a, b, len: Math.hypot(V[b][0] - V[a][0], V[b][1] - V[a][1]) });
+  });
+  open(0);
+  while (front.length) {
+    let bi = 0;
+    for (let i = 1; i < front.length; i++) if (front[i].len > front[bi].len) bi = i;
+    const { fi, a, b } = front[bi];
+    front[bi] = front[front.length - 1]; front.pop();
+    const kk = key(a, b);
+    for (const g of adj.get(kk)) {
+      if (M[g]) continue;
+      const s = asg.get(kk);
+      M[g] = s === 'M' || s === 'V' ? mul(M[fi], reflect(V[a], norm([V[b][0] - V[a][0], V[b][1] - V[a][1]]))) : M[fi];
+      open(g);
+    }
   }
   return M;
 }
 
-const centroid = poly => poly.reduce((c, p) => [c[0] + p[0] / poly.length, c[1] + p[1] / poly.length], [0, 0]);
+export const centroid = poly => poly.reduce((c, p) => [c[0] + p[0] / poly.length, c[1] + p[1] / poly.length], [0, 0]);
 
 // Erkennt einen (ggf. schon erweiterten) Vierbeiner-CP aus generate.js; liefert die Papierhöhe
 export function quadrupedHeight(fold) {
@@ -263,13 +270,13 @@ export function buildShaping(height = 1, opts = {}) {
   return { fold, check: checkFoldability(fold), steps: SHAPE_STEPS, pose, region, body: B };
 }
 
-function onSeg(p, a, b) {
+export function onSeg(p, a, b) {
   const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
   const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2;
   if (t < -1e-9 || t > 1 + 1e-9) return false;
   return Math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1]) < 1e-7;
 }
-function inPoly(p, poly) {
+export function inPoly(p, poly) {
   let ins = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const [xi, yi] = poly[i], [xj, yj] = poly[j];
@@ -278,7 +285,7 @@ function inPoly(p, poly) {
   return ins;
 }
 // Punkt sicher im Inneren (auch bei nicht-konvexen Flächen): Mitte eines Ohr-Dreiecks
-function interiorPoint(poly) {
+export function interiorPoint(poly) {
   const c = centroid(poly);
   if (inPoly(c, poly)) return c;
   for (let i = 0; i < poly.length; i++) {

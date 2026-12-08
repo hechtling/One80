@@ -33,6 +33,19 @@ export class View3D {
     this.controls.update();
   }
 
+  // Kamera auf ein Modell ausrichten (pos: x,y,z je Punkt in Modell-Koordinaten, z = oben)
+  frame(pos) {
+    let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < pos.length; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], pos[i + k]); hi[k] = Math.max(hi[k], pos[i + k]); }
+    const c = lo.map((v, k) => (v + hi[k]) / 2), r = Math.max(0.05, Math.hypot(...hi.map((v, k) => v - lo[k])) / 2);
+    const target = new THREE.Vector3(c[0], c[2], -c[1]); // Gruppe ist um −90° um x gedreht
+    const d = r / Math.sin((this.camera.fov * Math.PI / 180) / 2) * 1.15;
+    const dir = new THREE.Vector3(0.45, 0.35, 1).normalize();
+    this.controls.target.copy(target);
+    this.camera.position.copy(target).addScaledVector(dir, d);
+    this.controls.update();
+  }
+
   resize() {
     const w = this.el.clientWidth, h = this.el.clientHeight;
     if (!w || !h) return;
