@@ -76,6 +76,23 @@ Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One
 - Grenzen: Umstülpen als Drehung des Lagenstapels animiert (Endlage gleich, Lagenreihenfolge nicht modelliert); Körper oben offen (V-Form); Ohren/Kopfform fehlen; nur einfaches Vierbeiner-Layout aus M5 (Häkchen „Einfach“), bei Baum-Methode-CPs ausgeblendet
 - **Fertig wenn:** aus der Grundform entsteht ein erkennbares Tier in 3D
 
+## Übergabe
+- **Letzter Stand:** Branch `ccr-b3a837bb-yxqruz` (Commit nach M5b). Neue Sitzung: diesen Branch holen (`git fetch origin <branch> && git merge FETCH_HEAD`), dann weiter mit der ersten offenen Aufgabe unten.
+- Arbeitsweise: Skill `.claude/skills/weiter/SKILL.md` (Befehl `/weiter`)
+- Tests: `cd falt-app && npm test` (≈ 40 s, alle müssen grün sein)
+
+## Nächste Aufgaben
+Reihenfolge = Priorität. 👤 = nur am Tablet/von Hand möglich (überspringen, nur erinnern).
+
+- [ ] **A1 👤 Tablet-Test:** APK bauen lassen (Workflow `build-falt-apk.yml`), installieren; Baum-Methode-Muster (Vogel) erzeugen, drucken (Kontrollstrecke 5 cm nachmessen), von Hand falten. Rückmeldung: nachfaltbar? Zusatzklappen störend?
+- [ ] **A2 Ausformen für Baum-Methode-CPs:** M7 verallgemeinern. Klappen der Grundform aus Baum + Layout erkennen (Spitze, Scharnier am Verzweigungsknoten), je Klappe Starrkörper-Drehung um ihr Scharnier (Beine nach unten, Kopf/Schwanz/Flügel nach außen, Zusatzklappen eingeklappt). Grundform dafür starr flach berechnen (Spiegelung je Fläche wie in `shape.js`).
+  - Fertig wenn: Vierbeiner, Vogel, Insekt ergeben ein erkennbares Tier in 3D; Test: keine Dehnung, alle Spitzen in der erwarteten Richtung; „Ausformen“-Knopf auch bei Baum-Methode-CPs
+- [ ] **A3 Faltsimulation am Regler robust:** Dehnung beim Falten überwachen; landet die Simulation im falschen Minimum, automatisch mit anderem Ablauf neu (wie `foldFlat`) oder Grundform aus A2 als Ziel nutzen.
+  - Fertig wenn: alle Vorlagen + 10 Zufallsbäume bei schnellem und langsamem Regler < 2 % Dehnung
+- [ ] **A4 Spitzen im Inneren (bessere Effizienz):** Packing erlaubt innere Blätter (nicht nur Rand), Einrücken für Polygone mit inneren Spitzen; weniger Zusatzklappen.
+  - Fertig wenn: Maßstab Vierbeiner/Vogel/Insekt ≥ 20 % besser als jetzt (0,34/0,35/0,26), alle M5-Tests weiter grün
+- [ ] **A5 Kleinigkeiten:** Simulationstests getrennt (`npm test` schnell, `npm run test:sim` langsam); Zusatzklappen im CP farbig markieren
+- [ ] **A6 Foto → Strichfigur-Vorschlag** (optional)
+
 ## Später (optional)
-- Foto → Strichfigur-Vorschlag
 - Bessere Generatoren (mehr Spitzen, Effizienz)
