@@ -2,7 +2,7 @@
 
 Ziel: Android-Tablet-App, die Origami-Modelle (Tiere) automatisch entwirft,
 das Crease Pattern (CP) erzeugt, prüft und in 3D faltet.
-Stand: M1–M7 umgesetzt, M5 mit allgemeinem Generator nach der Baum-Methode (M5b), Ausformen auch für Baum-Methode-CPs (A2), gerader Körper (A2b), Ausformen-Richtungen bei Extremwerten (A2c), Regler-Simulation robust (A3), Raster-Generator Reihen-Layout + Skorpion (B1a), Quadrat-Packing auf dem Raster (B1b1), Raster-Muster mit verschieden langen Klappen per Plissee-Fortsetzung (B1b2a), Schlupf-Prüfung für Raster-Layouts (B1b2b1) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
+Stand: M1–M7 umgesetzt, M5 mit allgemeinem Generator nach der Baum-Methode (M5b), Ausformen auch für Baum-Methode-CPs (A2), gerader Körper (A2b), Ausformen-Richtungen bei Extremwerten (A2c), Regler-Simulation robust (A3), Raster-Generator Reihen-Layout + Skorpion (B1a), Quadrat-Packing auf dem Raster (B1b1), Raster-Muster mit verschieden langen Klappen per Plissee-Fortsetzung (B1b2a), Schlupf-Prüfung für Raster-Layouts (B1b2b1), straffes Skorpion-Layout „Beinblock“ mit gültigem Raster-CP (B1b2b2) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
 
 Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One80). Three.js (3D, in `vendor/`), FOLD-Format. Geometrie bisher eigener Code (rabbit-ear erst bei Bedarf).
 
@@ -78,7 +78,7 @@ Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One
 - **Fertig wenn:** aus der Grundform entsteht ein erkennbares Tier in 3D
 
 ## Übergabe
-- **Letzter Stand:** Branch `ccr-57f44192-agd2r6` (B1b2b1: Schlupf-Prüfung `bpSlack` – lockere Layouts werden sofort abgelehnt; Messungen zum Skorpion-Layout, bester Ansatz „Beinblock“, B1b2b in Teilschritte zerlegt). Neue Sitzung: diesen Branch holen (`git fetch origin <branch> && git merge FETCH_HEAD`), dann weiter mit der ersten offenen Aufgabe unten.
+- **Letzter Stand:** Branch `claude/skill-roadmap-task-86a9qg` (B1b2b2: `bpScorpionBlock` – Skorpion-Beinblock 20 × 26 straff mit 7 Zusatzklappen, gültiger Raster-CP; Simulator faltet ihn vom flachen Blatt noch nicht → B1b2b4). Neue Sitzung: diesen Branch holen (`git fetch origin <branch> && git merge FETCH_HEAD`), dann weiter mit der ersten offenen Aufgabe unten.
 - Arbeitsweise: Skill `.claude/skills/weiter/SKILL.md` (Befehl `/weiter`)
 - Tests: `cd falt-app && npm test` (≈ 80 s, alle müssen grün sein)
 
@@ -138,9 +138,14 @@ Reihenfolge = Priorität. 👤 = nur am Tablet/von Hand möglich (überspringen,
             - Volles Gitter (alle Kreuzungen Spitzen): für den Skorpion unmöglich, der Schwanz braucht über sich ≥ 7 + Abstand, die Beinreihen liegen 7 auseinander.
             - Vielversprechend: **Beinblock** – je Seite zwei Spalten im Zickzack (außen B3, B1; innen B4, B2: B3l (0,10), B1l (0,18), B4l (7,9), B2l (7,17), Spiegelung bei W = 20), Schwanz unten Mitte (10,0), Scheren oben in den Ecken, Kopf oben Mitte. Die Mitte ist damit straff. Mit Kopf 2, Zusatzklappe Länge 5 an der Schwanzwurzel (1 vom Hüftknoten) in den unteren Ecken, Zusatzklappe (Brust, 2) bei (6,26) und (Brust, 1) bei (10,23) bleibt nur ein Streifen über dem B2-Paar mit Schlupf 1–2 (Summe 185 statt 2507). Papier dabei 20 × 26 (Rechteck).
             - Gierig auffüllen bzw. simuliertes Abkühlen auf N = 24–26 bleibt bei Schlupf 36–600 hängen und streut viele kleine Zusatzklappen.
-        - [ ] **B1b2b2 Beinblock-Layout fertig straff:** Kopfbereich über dem B2-Paar schließen (Kopf-/Scheren-Lage, Flusslängen A2–A1–Brust, ggf. Zusatzklappe auf der Achse), dann `bpPattern` auf 20 × 26 (gültig, Raster, Dehnung, Klappenlängen wie B1b2a-Test)
-          - Fertig wenn: Skorpion-CP auf dem Rechteck gültig, Schlupf 0, < 2 % Dehnung, Klappenlängen ±5 %, Zahl der Zusatzklappen eingetragen
+        - [x] **B1b2b2 Beinblock-Layout fertig straff** – `bpScorpionBlock` + `bpFillSlack` in `js/bpfold.js`
+          - `bpScorpionBlock(Baum)`: Skorpion-Vorlage (4 Beinpaare) auf 5 Rasterschritte je Baumlänge gerundet, Beinblock aus den Längen (W = 6b + 2a = 20, H = t + 4b + 4a + c = 26), Schwanzkante 1 Schritt hinter der Hüfte geteilt (Schwanzwurzel), Eckklappen unten dort angesetzt (Länge 5). `bpFillSlack`: Strahlsuche (Breite 6, Tiefe 5) nach spiegelsymmetrischen Zusatzklappen an Brust/Ansatz 1/Ansatz 2, Länge jeweils größtmöglich; bewertet nur die bisher lockeren Punkte (Schlupf kann nur sinken) ⇒ 0,2 s. Reicht es nicht, wird der Kopf verlängert (hier 1 → 2; mit Kopf 1 bleibt Schlupf 28 übrig).
+          - Ergebnis: 20 × 26, Schlupf 0, **7 Zusatzklappen** (2 Ecken unten an der Schwanzwurzel, Länge 5; Ansatz 2 bei (7, 21)/(13, 21), Länge 1; Brust bei (6, 26)/(14, 26), Länge 2; Ansatz 1 bei (10, 22), Länge 1). Muster: 709 Kanten, 276 Fortsetzungs-Strahlen, alle Punkte auf ganzen Rasterpunkten, nur 0°/45°/90°, `check.js` gültig. Maßstab 5/20 = 0,25 Papierbreite je Baumlänge (bezogen auf die lange Seite 0,19).
+          - Test: `test/bpfold.test.js` „B1b2b2“ (Schlupf 0, Rasterlängen, Muster gültig, ganze Rasterpunkte, 0°/45°/90°; flache Grundform per Spiegelung eindeutig, jede Klappe von der Spitze zum Ansatz ±5 % (tatsächlich exakt); Simulator in der Grundform gestartet bleibt flach < 2 %; ohne die Kopf-Zusatzklappen wird „locker“ gemeldet). Varianten gemessen: 20 × 27 (Fluss Brust–A1 = 2, 7 Zusatzkl.) und 20 × 28 (Fluss 3, 6 Zusatzkl.) ebenfalls gültig.
+          - Grenze (Fertig-Kriterium „< 2 % Dehnung“ nur teilweise): Vom flachen Blatt aus faltet der Federsimulator das Muster **nicht** (28,8 % Dehnung, auch mit 5× langsamerem Regler und anderen Berg/Tal-Seeds; schon bei 25 % Faltung 8 %). Die Grundform selbst existiert und ist stabil (siehe Test) ⇒ Problem ist der Faltweg (Box-Pleating ist nicht starr faltbar) bzw. eine nur lokal gültige Berg/Tal-Zuordnung, → B1b2b4.
         - [ ] **B1b2b3 Auf das Quadrat:** Breite mit Zusatzklappen-Reihen/-Spalten (straff) auf die Höhe bringen oder Block enger packen; Maßstab messen (Ziel ≥ 0,18 aus B1b)
+        - [ ] **B1b2b4 Faltweg im Simulator für große Raster-CPs:** Beinblock-CP faltet vom flachen Blatt nur bis 28,8 % Dehnung. Ansätze: Berg/Tal global aus der Grundform ableiten (Lagenordnung statt nur lokaler Suche), stufenweise falten (erst Scharniere/Flüsse, dann Grate), oder für die 3D-Ansicht die per Spiegelung berechnete Grundform als Ziel nehmen (Rampe zwischen flachem Blatt und Grundform, Federn nur zum Glätten)
+          - Fertig wenn: Beinblock-CP faltet in der App vom flachen Blatt mit < 2 % Dehnung in die Grundform (Test wie B1b2a mit `foldFlat` oder Regler)
     - [ ] **B1b3 Oberfläche:** Häkchen „Raster“ + „Quadrat“ nutzt B1b2, Info zeigt Raster N × N und Maßstab
   - [ ] **B1c Ausformen für Raster-CPs** (wie A2, Starrkörper)
   - [ ] **B1d Raster im Ausdruck:** Rasterlinien dünn mitdrucken (bzw. Rastergröße und Reihenhöhen in Rasterfeldern angeben), damit man das Papier vorab in N Teile falten kann

@@ -17,8 +17,8 @@
 //      durch die lange Klappe (an deren Graten gespiegelt) zurück zu einer anderen offenen Stelle.
 //   5. Berg/Tal per Suche (`assignMV`), Prüfung mit `check.js`.
 // Voraussetzung: das Papier ist straff, d. h. der Rand besteht lückenlos aus aktiven bündigen Paaren und
-// innen hat kein Punkt Schlupf (`bpSlack`; sonst läuft die Fortsetzung aus dem Ruder). Lücken mit Zusatzklappen zu
-// schließen ist der nächste Schritt (B1b2b).
+// innen hat kein Punkt Schlupf (`bpSlack`; sonst läuft die Fortsetzung aus dem Ruder). Lücken mit Zusatzklappen
+// schließen: `bpFillSlack`; fertiges Skorpion-Layout: `bpScorpionBlock` (B1b2b2).
 // Alle Punkte liegen auf dem Raster mit halben Schritten (1/(2W) der Papierbreite) oder feiner, nur Falten
 // unter 0°/45°/90°.
 
@@ -202,4 +202,127 @@ export function bpPattern(tree, tips, { W, H, root, title = 'Raster (verschieden
   fold.vertices_coords = fold.vertices_coords.map(([x, y]) => [Math.round(x * K) / K / W - 0.5, (Math.round(y * K) / K - H / 2) / W]);
   const check = checkFoldability(fold);
   return { ok: check.ok, errors: check.ok ? [] : ['Muster nicht flach faltbar'], fold, check, rays: pr.rays, W, H };
+}
+
+// B1b2b2 – Lockeres Papier mit Zusatzklappen schließen (Strahlsuche).
+// Schlupf kann durch neue Spitzen nur sinken (Minimum über mehr Paare), also werden nur die heute lockeren Punkte
+// des halben Rasters neu bewertet. Kandidat = Rasterpunkt p (bei `mirror` links der Mitte bzw. auf der Mittellinie,
+// dann unpaarig) und Ansatzknoten v aus `attach`; Länge = größte, bei der keine Spitze zu nah kommt (≥ 1).
+// Bewertet wird die Schlupfsumme; behalten werden die `beam` besten Stände je Tiefe, höchstens `depth` Schritte.
+// Liefert { tree, tips, added: [{ v, len, p }], slack } – Baum und Spitzen als Kopien mit den Zusatzklappen.
+export function bpFillSlack(tree, tips, { W, H, attach, mirror = true, beam = 6, depth = 5, name = 'Zusatzklappe' }) {
+  const info = treeInfo(tree), L = [...tips.keys()], Q = L.map(l => tips.get(l));
+  // Abstände der Spitzen und Ansatzknoten im Baum; neue Spitzen hängen an v mit Länge len
+  const pts = [];
+  for (let i2 = 0; i2 <= 2 * W; i2++) for (let j2 = 0; j2 <= 2 * H; j2++) pts.push([i2 / 2, j2 / 2]);
+  const s0 = pts.map(p => { const d = Q.map(q => dInf(p, q)); let m = Infinity;
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) m = Math.min(m, d[i] + d[j] - info.dist[L[i]][L[j]]);
+    return m; });
+  const loose0 = pts.map((p, k) => k).filter(k => s0[k] > 0);
+  // Zustand: hinzugefügte Spitzen als { v, len, q } (q = Lage, gespiegelte als eigener Eintrag mit gleichem pair)
+  const distNew = (a, b) => a.len + info.dist[a.v][b.v] + b.len; // Baumabstand zweier neuer Spitzen
+  const distOld = (a, l) => a.len + info.dist[a.v][l];
+  const evaluate = added => { // Schlupf der bisher lockeren Punkte
+    let sum = 0, mx = 0, n = 0;
+    for (const k of loose0) {
+      const p = pts[k]; let m = s0[k];
+      const dq = added.map(a => dInf(p, a.q));
+      for (let a = 0; a < added.length && m > 0; a++) {
+        for (let i = 0; i < L.length; i++) m = Math.min(m, dq[a] + dInf(p, Q[i]) - distOld(added[a], L[i]));
+        for (let b = a + 1; b < added.length; b++) m = Math.min(m, dq[a] + dq[b] - distNew(added[a], added[b]));
+      }
+      if (m > 0) { sum += m; mx = Math.max(mx, m); n++; }
+    }
+    return { sum, max: mx, loose: n };
+  };
+  const candidates = added => {
+    const out = [];
+    for (const v of attach) for (let x = 0; x <= (mirror ? W / 2 : W); x++) for (let y = 0; y <= H; y++) {
+      const p = [x, y], pair = mirror && x !== W / 2;
+      let m = Infinity;
+      for (let i = 0; i < L.length; i++) m = Math.min(m, dInf(p, Q[i]) - info.dist[v][L[i]]);
+      for (const a of added) m = Math.min(m, dInf(p, a.q) - a.len - info.dist[a.v][v]);
+      if (pair) {
+        m = Math.min(m, Math.floor(dInf(p, [W - x, y]) / 2));
+        for (const a of added) m = Math.min(m, dInf([W - x, y], a.q) - a.len - info.dist[a.v][v]);
+      }
+      if (m >= 1) out.push(pair ? [{ v, len: m, q: p }, { v, len: m, q: [W - x, y] }] : [{ v, len: m, q: p }]);
+    }
+    return out;
+  };
+  const start = { added: [], s: evaluate([]) };
+  let states = [start], best = start;
+  for (let d = 0; d < depth && best.s.sum > 0; d++) {
+    const next = [], seen = new Set();
+    for (const st of states) for (const c of candidates(st.added)) {
+      const added = [...st.added, ...c], key = added.map(a => `${a.v}:${a.len}:${a.q}`).sort().join('|');
+      if (seen.has(key)) continue; seen.add(key);
+      next.push({ added, s: evaluate(added) });
+    }
+    next.sort((a, b) => a.s.sum - b.s.sum || a.added.length - b.added.length);
+    states = next.slice(0, beam);
+    if (states.length && states[0].s.sum < best.s.sum) best = states[0];
+  }
+  const t2 = { ...tree, nodes: tree.nodes.map(n => ({ ...n })), edges: tree.edges.map(e => ({ ...e })) }, tips2 = new Map(tips);
+  for (const a of best.added) {
+    const id = t2.nodes.length;
+    t2.nodes.push({ id, name: `${name} (${tree.nodes[a.v].name})` });
+    t2.edges.push({ a: a.v, b: id, length: a.len });
+    tips2.set(id, a.q);
+  }
+  return { tree: t2, tips: tips2, added: best.added.map(a => ({ v: a.v, len: a.len, p: a.q })), slack: best.s };
+}
+
+// B1b2b2 – „Beinblock“-Layout für den Skorpion (Vorlage mit 4 Beinpaaren), Längen auf `steps` Rasterschritte je
+// Baumlänge gerundet (Bein b, Körperabschnitt a, Schere c, Schwanz t, Kopf k). Je Seite zwei Spalten im Zickzack:
+// außen B3 (0, t+b+a) und B1 (0, t+3b+3a), innen B4 (2b+a, t+b) und B2 (2b+a, t+3b+2a), gespiegelt bei W = 6b+2a.
+// Schwanz unten Mitte, Scheren in den oberen Ecken (H = t+4b+4a+c, über dem Fluss Brust–Ansatz 1), Kopf oben Mitte.
+// Untere Ecken: Zusatzklappen an der Schwanzwurzel (1 Schritt hinter der Hüfte). Der Kopfbereich wird mit
+// `bpFillSlack` geschlossen (Ansatz an Brust, Ansatz 1, Ansatz 2); reicht das nicht, wird der Kopf verlängert
+// (Überschuss wie bei B1a). Liefert { tree, tips, W, H, steps, extra, kopf, errors }.
+export function bpScorpionBlock(tree, { steps = 5 } = {}) {
+  const id = nm => tree.nodes.findIndex(n => n.name === nm);
+  const edgeTo = nm => tree.edges.find(e => e.b === id(nm));
+  const need = ['Hüfte', 'Ansatz 1', 'Ansatz 2', 'Ansatz 3', 'Brust', 'Kopf', 'Schwanz', 'Schere links', 'Bein 4 links'];
+  if (need.some(nm => id(nm) < 0)) return { errors: ['Beinblock nur für den Skorpion mit 4 Beinpaaren und Schwanz'] };
+  const R = x => Math.max(1, Math.round(x * steps));
+  const b = R(edgeTo('Bein 1 links').length), a = R(edgeTo('Ansatz 1').length), c = R(edgeTo('Schere links').length), t = R(edgeTo('Schwanz').length);
+  if (t < 2) return { errors: ['Schwanz zu kurz für den Beinblock'] };
+  const W = 6 * b + 2 * a, H = t + 4 * b + 4 * a + c;
+  // Baum mit Rasterlängen; Schwanzkante an der Wurzel geteilt
+  const t2 = { ...tree, nodes: tree.nodes.map(n => ({ ...n })), edges: [] };
+  for (const e of tree.edges) {
+    const nm = tree.nodes[e.b].name;
+    const len = /^Bein/.test(nm) ? b : /^Ansatz|^Brust/.test(nm) ? a : /^Schere/.test(nm) ? c : nm === 'Kopf' ? R(e.length) : nm === 'Schwanz' ? t : R(e.length);
+    if (nm === 'Schwanz') {
+      const w = t2.nodes.length; t2.nodes.push({ id: w, name: 'Schwanzwurzel' });
+      t2.edges.push({ a: e.a, b: w, length: 1 }, { a: w, b: e.b, length: t - 1 });
+    } else t2.edges.push({ ...e, length: len });
+  }
+  const X = 2 * b + a, pos = {
+    'Bein 4 links': [X, t + b], 'Bein 3 links': [0, t + b + a], 'Bein 2 links': [X, t + 3 * b + 2 * a], 'Bein 1 links': [0, t + 3 * b + 3 * a],
+    'Schere links': [0, H], Schwanz: [W / 2, 0], Kopf: [W / 2, H] };
+  for (const [nm, p] of Object.entries(pos)) if (/links$/.test(nm)) pos[nm.replace(/links$/, 'rechts')] = [W - p[0], p[1]];
+  let tips = new Map(Object.entries(pos).map(([nm, p]) => [t2.nodes.findIndex(n => n.name === nm), p]));
+  // Eckklappen unten an der Schwanzwurzel
+  const info = treeInfo(t2), sw = t2.nodes.length - 1;
+  let z = Infinity; for (const [l, q] of tips) z = Math.min(z, dInf([0, 0], q) - info.dist[sw][l]);
+  if (z < 1) return { errors: ['Beinblock: untere Ecken lassen sich nicht schließen'] };
+  for (const [side, x] of [['links', 0], ['rechts', W]]) {
+    const n = t2.nodes.length; t2.nodes.push({ id: n, name: `Zusatzklappe (Schwanzwurzel) ${side}` });
+    t2.edges.push({ a: sw, b: n, length: z }); tips.set(n, [x, 0]);
+  }
+  // Kopfbereich schließen, notfalls mit längerem Kopf
+  const kopf = t2.edges.find(e => e.b === id('Kopf')), k0 = kopf.length;
+  let best = null;
+  for (let k = k0; k <= k0 + 2 && k <= W / 2 - c; k++) {
+    kopf.length = k;
+    const f = bpFillSlack(t2, tips, { W, H, attach: ['Brust', 'Ansatz 1', 'Ansatz 2'].map(id) });
+    if (!best || f.slack.sum < best.f.slack.sum) best = { f, k };
+    if (f.slack.sum === 0) break;
+  }
+  kopf.length = best.k;
+  const { tree: t3, tips: tips3 } = best.f;
+  const extra = t3.nodes.filter(n => /^Zusatzklappe/.test(n.name)).length;
+  return { tree: t3, tips: tips3, W, H, steps, extra, kopf: best.k, errors: bpLayoutErrors(t3, tips3, { W, H }) };
 }

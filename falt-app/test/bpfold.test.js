@@ -80,3 +80,49 @@ test('B1b2b1 Schlupf: Beispiele straff; Skorpion mit straffem Rand, aber lockere
   assert.ok(!r.ok && r.errors.length === 1 && /im Inneren locker/.test(r.errors[0]), r.errors.join('; '));
   assert.ok(Date.now() - t0 < 2000, 'Ablehnung soll schnell gehen');
 });
+
+test('B1b2b2 Beinblock: Skorpion-Layout straff (Schlupf 0), gültiges Raster-Muster, flache Grundform mit richtigen Klappenlängen', async () => {
+  const { buildTree } = await import('../js/tree.js');
+  const { bpScorpionBlock, bpLayoutErrors } = await import('../js/bpfold.js');
+  const { flatMaps, ap } = await import('../js/shape.js');
+  const { FoldSim } = await import('../js/sim.js');
+  const r = bpScorpionBlock(buildTree('skorpion', {}));
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.W, 20); assert.equal(r.H, 26);
+  assert.equal(bpSlack(r.tree, r.tips, r).max, 0);
+  assert.equal(r.extra, 7, 'Zusatzklappen: 2 Ecken unten, 5 im Kopfbereich');
+  // Klappenlängen (Raster 5 je Baumlänge): Beine 3, Scheren 4, Schwanz 6 (1 + 5), Kopf 2 (0,75 → 1, verlängert)
+  const L = nm => r.tree.edges.find(e => r.tree.nodes[e.b].name === nm).length;
+  assert.equal(L('Bein 1 links'), 3); assert.equal(L('Schere rechts'), 4); assert.equal(L('Schwanz') + L('Schwanzwurzel'), 6); assert.equal(r.kopf, 2);
+  // Muster: gültig, ganze Rasterpunkte, nur 0°/45°/90°
+  const p = bpPattern(r.tree, r.tips, r);
+  assert.ok(p.ok, p.errors.join('; '));
+  const V = p.fold.vertices_coords, W = r.W, H = r.H;
+  for (const [x, y] of V) for (const c of [(x + 0.5) * W, y * W + H / 2]) assert.ok(Math.abs(c - Math.round(c)) < 1e-9, `Punkt ${x},${y} nicht auf dem Raster`);
+  p.fold.edges_vertices.forEach(([a, b]) => { const ang = (Math.atan2(V[b][1] - V[a][1], V[b][0] - V[a][0]) * 180 / Math.PI + 360) % 45; assert.ok(Math.min(ang, 45 - ang) < 1e-6); });
+  // Flache Grundform per Spiegelung: jeder Punkt landet aus allen Flächen an derselben Stelle
+  const M = flatMaps(p.fold), P = [];
+  p.fold.faces_vertices.forEach((fv, fi) => fv.forEach(v => { const q = ap(M[fi], V[v]);
+    if (!P[v]) P[v] = q; else assert.ok(Math.hypot(q[0] - P[v][0], q[1] - P[v][1]) < 1e-9, 'Grundform nicht eindeutig'); }));
+  // Klappenlängen in der Grundform: Spitze → Ansatzpunkt im Abstand der Klappenlänge (±5 %)
+  const vid = q => V.findIndex(v => Math.hypot(v[0] - (q[0] / W - 0.5), v[1] - (q[1] - H / 2) / W) < 1e-9);
+  let checked = 0;
+  for (const [l, q] of r.tips) {
+    const f = r.tree.edges.find(e => e.b === l).length, tip = vid(q); // bis zum Elternknoten (Schwanz: Schwanzwurzel)
+    for (const [dx, dy] of [[f, 0], [-f, 0], [0, f], [0, -f]]) {
+      const h = vid([q[0] + dx, q[1] + dy]); if (h < 0) continue;
+      const d = Math.hypot(P[tip][0] - P[h][0], P[tip][1] - P[h][1]) * W;
+      assert.ok(Math.abs(d - f) < 0.05 * f, `${r.tree.nodes[l].name}: ${d.toFixed(3)} statt ${f}`); checked++;
+    }
+  }
+  assert.ok(checked >= r.tips.size);
+  // Simulator: die Grundform ist ein Gleichgewicht (bleibt flach, keine Dehnung)
+  const s = new FoldSim(p.fold, { rate: 0 });
+  P.forEach((q, i) => { s.pos[3 * i] = q[0]; s.pos[3 * i + 1] = q[1]; s.pos[3 * i + 2] = 0; });
+  s.creases.forEach(c => { c.theta = c.facet ? 0 : c.target; }); s.percent = s.target = 1; s.updateSub();
+  s.run(200);
+  assert.ok(s.strain() < 0.02, `Dehnung ${s.strain()}`);
+  // Gegenprobe: ohne Zusatzklappen im Kopfbereich bleibt Papier locker
+  const t0 = { ...r.tree, nodes: r.tree.nodes, edges: r.tree.edges }, tips0 = new Map([...r.tips].filter(([l]) => !/Ansatz|Brust/.test(r.tree.nodes[l].name)));
+  assert.ok(bpLayoutErrors(t0, tips0, r).some(e => /locker/.test(e)));
+});
