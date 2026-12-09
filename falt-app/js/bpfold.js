@@ -16,8 +16,8 @@
 //      das wiederholt sich, bis alle Knoten passen. Die Falte läuft dann als geschlossene Plissee-Schleife
 //      durch die lange Klappe (an deren Graten gespiegelt) zurück zu einer anderen offenen Stelle.
 //   5. Berg/Tal per Suche (`assignMV`), Prüfung mit `check.js`.
-// Voraussetzung: das Papier ist straff, d. h. der Rand besteht lückenlos aus aktiven bündigen Paaren
-// (sonst bleibt lockeres Papier übrig, die Fortsetzung läuft aus dem Ruder). Lücken mit Zusatzklappen zu
+// Voraussetzung: das Papier ist straff, d. h. der Rand besteht lückenlos aus aktiven bündigen Paaren und
+// innen hat kein Punkt Schlupf (`bpSlack`; sonst läuft die Fortsetzung aus dem Ruder). Lücken mit Zusatzklappen zu
 // schließen ist der nächste Schritt (B1b2b).
 // Alle Punkte liegen auf dem Raster mit halben Schritten (1/(2W) der Papierbreite) oder feiner, nur Falten
 // unter 0°/45°/90°.
@@ -31,6 +31,24 @@ const K = 8; // interne Koordinaten ×8 (Raster 1/8 Schritt), alles ganzzahlig
 
 const dInf = (p, q) => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]));
 function firstStep(info, v, l) { let u = l; while (info.prev[v][u] !== v) u = info.prev[v][u]; return u; }
+
+// Schlupf (lockeres Papier): Ein Punkt p ist straff, wenn er auf einem kürzesten Weg (L∞) zwischen zwei
+// Spitzen liegt, deren Abstand genau ihr Baumabstand ist: min_{i<j} d∞(p,i) + d∞(p,j) − D(i,j) = 0. Sonst ist das
+// Papier dort nicht festgelegt. Die Plissee-Fortsetzung füllt solche Stellen mit dichten Falten im 1/8-Raster
+// oder endet gar nicht (Skorpion mit allen Spitzen am Rand: Schlupf 14 in der Mitte, 881 Strahlen, 2000 Kanten).
+// Geprüft auf dem halben Raster. Liefert größten Schlupf, Stelle und Zahl der lockeren Punkte.
+export function bpSlack(tree, tips, { W, H }) {
+  const info = treeInfo(tree), L = [...tips.keys()], Q = L.map(l => tips.get(l)), n = L.length;
+  const D = L.map(a => L.map(b => info.dist[a][b]));
+  let max = 0, worst = null, loose = 0;
+  for (let i2 = 0; i2 <= 2 * W; i2++) for (let j2 = 0; j2 <= 2 * H; j2++) {
+    const p = [i2 / 2, j2 / 2], d = Q.map(q => dInf(p, q));
+    let m = Infinity;
+    for (let i = 0; i < n && m > 0; i++) for (let j = i + 1; j < n; j++) { const s = d[i] + d[j] - D[i][j]; if (s < m) { m = s; if (m <= 0) break; } }
+    if (m > 0) { loose++; if (m > max) { max = m; worst = p; } }
+  }
+  return { max, worst, loose };
+}
 
 // Prüfung der Eingabe: Abstände und straffer Rand. Liefert Fehlertexte (leer = in Ordnung).
 export function bpLayoutErrors(tree, tips, { W, H }) {
@@ -52,6 +70,11 @@ export function bpLayoutErrors(tree, tips, { W, H }) {
   for (let x = 0; x < W; x++) for (const y of [0, H]) if (!covered([x, y], [x + 1, y])) gaps.push([x + 0.5, y]);
   for (let y = 0; y < H; y++) for (const x of [0, W]) if (!covered([x, y], [x, y + 1])) gaps.push([x, y + 0.5]);
   if (gaps.length) err.push(`Rand nicht straff (lockeres Papier) bei ${gaps.slice(0, 3).map(g => `(${g})`).join(', ')}${gaps.length > 3 ? ' …' : ''}`);
+  // Inneres: kein Schlupf (nur prüfen, wenn sonst alles passt – kostet bei großem Raster etwas Zeit)
+  if (!err.length) {
+    const sl = bpSlack(tree, tips, { W, H });
+    if (sl.max > 0) err.push(`Papier im Inneren locker bei (${sl.worst}) (Schlupf ${sl.max}, ${sl.loose} Punkte) – dort fehlen Klappen/Zusatzklappen`);
+  }
   return err;
 }
 

@@ -2,7 +2,7 @@
 
 Ziel: Android-Tablet-App, die Origami-Modelle (Tiere) automatisch entwirft,
 das Crease Pattern (CP) erzeugt, prüft und in 3D faltet.
-Stand: M1–M7 umgesetzt, M5 mit allgemeinem Generator nach der Baum-Methode (M5b), Ausformen auch für Baum-Methode-CPs (A2), gerader Körper (A2b), Ausformen-Richtungen bei Extremwerten (A2c), Regler-Simulation robust (A3), Raster-Generator Reihen-Layout + Skorpion (B1a), Quadrat-Packing auf dem Raster (B1b1), Raster-Muster mit verschieden langen Klappen per Plissee-Fortsetzung (B1b2a) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
+Stand: M1–M7 umgesetzt, M5 mit allgemeinem Generator nach der Baum-Methode (M5b), Ausformen auch für Baum-Methode-CPs (A2), gerader Körper (A2b), Ausformen-Richtungen bei Extremwerten (A2c), Regler-Simulation robust (A3), Raster-Generator Reihen-Layout + Skorpion (B1a), Quadrat-Packing auf dem Raster (B1b1), Raster-Muster mit verschieden langen Klappen per Plissee-Fortsetzung (B1b2a), Schlupf-Prüfung für Raster-Layouts (B1b2b1) (Dez. 2026). APK-Installation am Tablet noch selbst prüfen.
 
 Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One80). Three.js (3D, in `vendor/`), FOLD-Format. Geometrie bisher eigener Code (rabbit-ear erst bei Bedarf).
 
@@ -78,7 +78,7 @@ Technik: Web-App, als APK verpackt mit Capacitor + GitHub-Actions-Build (wie One
 - **Fertig wenn:** aus der Grundform entsteht ein erkennbares Tier in 3D
 
 ## Übergabe
-- **Letzter Stand:** Branch `claude/skill-roadmap-task-lzvy4i` (B1b2a: Raster-Muster mit verschieden langen Klappen – Grundfalten + Plissee-Fortsetzung, `js/bpfold.js`; Skorpion noch nicht, dafür fehlt B1b2b). Neue Sitzung: diesen Branch holen (`git fetch origin <branch> && git merge FETCH_HEAD`), dann weiter mit der ersten offenen Aufgabe unten.
+- **Letzter Stand:** Branch `ccr-57f44192-agd2r6` (B1b2b1: Schlupf-Prüfung `bpSlack` – lockere Layouts werden sofort abgelehnt; Messungen zum Skorpion-Layout, bester Ansatz „Beinblock“, B1b2b in Teilschritte zerlegt). Neue Sitzung: diesen Branch holen (`git fetch origin <branch> && git merge FETCH_HEAD`), dann weiter mit der ersten offenen Aufgabe unten.
 - Arbeitsweise: Skill `.claude/skills/weiter/SKILL.md` (Befehl `/weiter`)
 - Tests: `cd falt-app && npm test` (≈ 80 s, alle müssen grün sein)
 
@@ -129,6 +129,18 @@ Reihenfolge = Priorität. 👤 = nur am Tablet/von Hand möglich (überspringen,
       - [ ] **B1b2b Straffes Layout für den Skorpion:** Baum auf ganze Rasterschritte runden (z. B. 5 Schritte je Baumlänge: Bein 3, Körperabschnitt 1, Schere 4, Kopf 1, Schwanz 6), Spitzen in Baumreihenfolge auf dem Rand (Schwanz unten Mitte, Beine links/rechts, Scheren + Kopf oben), Lücken am Rand und lockeres Papier im Inneren mit Zusatzklappen schließen (Ansatz an Verzweigungsknoten wie A2b), dann `bpPattern`.
         - Messung dazu (Dez. 2026): Mit Rasterlängen wie oben schafft das Quadrat-Packing (B1b1) N = 24 (Maßstab 0,208), aber diese Packings sind nicht straff (Beine im Inneren, lockerer Rand) ⇒ Fortsetzung endet nicht. Alle Spitzen auf dem Rand, spiegelsymmetrisch, N = 26 (0,192): 235 zulässige Lagen, die 15 mit den meisten bündigen Paaren scheitern ebenfalls (Rand nicht straff, Mitte des Blatts weit weg von allen Spitzen). Der Maßstab aus B1b1 berücksichtigt lockeres Papier nicht – realistisch wird er mit Zusatzklappen kleiner.
         - Fertig wenn: wie B1b2 (Skorpion-CP gültig, Raster, < 2 % Dehnung, Klappenlängen ±5 %), Maßstab und Zahl der Zusatzklappen gemessen und eingetragen
+        - [x] **B1b2b1 Schlupf-Prüfung + Messungen** – `bpSlack` in `js/bpfold.js`, `bpLayoutErrors` meldet „Papier im Inneren locker bei (x, y)“
+          - Schlupf eines Punkts = min über Spitzenpaare von d∞(p, i) + d∞(p, j) − Baumabstand(i, j) (halbes Raster). > 0 heißt: Papier dort nicht festgelegt. Die Fortsetzung füllt das mit dichten Plissees im 1/8-Raster oder endet nicht ⇒ solche Layouts werden jetzt sofort abgelehnt (vorher: 400 Strahlen, dann „endet nicht“).
+          - Test: `test/bpfold.test.js` „B1b2b1“ (alle Beispiele Schlupf 0; Skorpion mit straffem Rand, Mitte locker → klare Meldung in < 2 s).
+          - Messungen (Dez. 2026, Rasterlängen Bein 3, Schere 4, Schwanz 6, Kopf 1–2, Körperabschnitte 1–2 – Körperabschnitte sind Flüsse, ihre Länge ist frei, die Klappenlängen nicht):
+            - Alle Spitzen am Rand, spiegelsymmetrisch, Zusatzklappen an Verzweigungsknoten (Tiefensuche): straffer Rand erst ab N = 26 mit Kopf 2 (2 Zusatzklappen, z. B. Kopf oben Mitte, B1 oben, B2 Ecke, Schere links, B3, B4 Ecke unten, Schwanz unten Mitte); N ≤ 24 keiner. Aber innen nie straff (Mitte Schlupf bis 14). Mit Strahlgrenze 5000 endet die Fortsetzung zwar (881 Strahlen, 2000 Kanten, Raster 1/8), die Berg/Tal-Suche gibt auf – unbrauchbar.
+            - Gegenprobe: 214 000 zufällige kleine Layouts (ohne Randprüfung): lockere ergeben trotzdem fast immer lokal flach faltbare Muster – Schlupf ist also kein Gültigkeits-, sondern ein Qualitätskriterium (sauberes Raster, richtige Grundform).
+            - Volles Gitter (alle Kreuzungen Spitzen): für den Skorpion unmöglich, der Schwanz braucht über sich ≥ 7 + Abstand, die Beinreihen liegen 7 auseinander.
+            - Vielversprechend: **Beinblock** – je Seite zwei Spalten im Zickzack (außen B3, B1; innen B4, B2: B3l (0,10), B1l (0,18), B4l (7,9), B2l (7,17), Spiegelung bei W = 20), Schwanz unten Mitte (10,0), Scheren oben in den Ecken, Kopf oben Mitte. Die Mitte ist damit straff. Mit Kopf 2, Zusatzklappe Länge 5 an der Schwanzwurzel (1 vom Hüftknoten) in den unteren Ecken, Zusatzklappe (Brust, 2) bei (6,26) und (Brust, 1) bei (10,23) bleibt nur ein Streifen über dem B2-Paar mit Schlupf 1–2 (Summe 185 statt 2507). Papier dabei 20 × 26 (Rechteck).
+            - Gierig auffüllen bzw. simuliertes Abkühlen auf N = 24–26 bleibt bei Schlupf 36–600 hängen und streut viele kleine Zusatzklappen.
+        - [ ] **B1b2b2 Beinblock-Layout fertig straff:** Kopfbereich über dem B2-Paar schließen (Kopf-/Scheren-Lage, Flusslängen A2–A1–Brust, ggf. Zusatzklappe auf der Achse), dann `bpPattern` auf 20 × 26 (gültig, Raster, Dehnung, Klappenlängen wie B1b2a-Test)
+          - Fertig wenn: Skorpion-CP auf dem Rechteck gültig, Schlupf 0, < 2 % Dehnung, Klappenlängen ±5 %, Zahl der Zusatzklappen eingetragen
+        - [ ] **B1b2b3 Auf das Quadrat:** Breite mit Zusatzklappen-Reihen/-Spalten (straff) auf die Höhe bringen oder Block enger packen; Maßstab messen (Ziel ≥ 0,18 aus B1b)
     - [ ] **B1b3 Oberfläche:** Häkchen „Raster“ + „Quadrat“ nutzt B1b2, Info zeigt Raster N × N und Maßstab
   - [ ] **B1c Ausformen für Raster-CPs** (wie A2, Starrkörper)
   - [ ] **B1d Raster im Ausdruck:** Rasterlinien dünn mitdrucken (bzw. Rastergröße und Reihenhöhen in Rasterfeldern angeben), damit man das Papier vorab in N Teile falten kann

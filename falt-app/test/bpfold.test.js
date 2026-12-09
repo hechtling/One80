@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bpPattern } from '../js/bpfold.js';
+import { bpPattern, bpSlack } from '../js/bpfold.js';
 import { foldFlat } from '../js/sim.js';
 
 // Baum aus [[Name, Elternname, Länge]] (Wurzelknoten "root" mit Länge 0 zum ersten Knoten)
@@ -64,4 +64,19 @@ test('B1b2a Raster-Muster: gleiches Muster bei jeder Wurzel, lockeres Papier und
   assert.ok(!r2.ok && /Rand nicht straff/.test(r2.errors[0]));
   const r3 = bpPattern(t, tipsOf(t, { ...pos, b1: [0, 3] }), { W, H });
   assert.ok(!r3.ok && r3.errors.some(e => /zu nah/.test(e)));
+});
+
+test('B1b2b1 Schlupf: Beispiele straff; Skorpion mit straffem Rand, aber lockerer Mitte wird abgelehnt', () => {
+  for (const [spec, pos, W, H] of Object.values(CASES)) { const t = mk(spec); assert.equal(bpSlack(t, tipsOf(t, pos), { W, H }).max, 0); }
+  // Skorpion (Rasterlängen: Beine 3, Scheren 4, Schwanz 6, Kopf 2, Körperabschnitte 1), alle Spitzen am Rand,
+  // Rand lückenlos aus aktiven bündigen Paaren (zwei Zusatzklappen Z an der Hüfte), N = 26
+  const t = mk([['A3', 'root', 1], ['A2', 'A3', 1], ['A1', 'A2', 1], ['Br', 'A1', 1], ['Kopf', 'Br', 2], ['Schl', 'Br', 4], ['Schr', 'Br', 4], ['Schwanz', 'root', 6],
+    ['B1l', 'A1', 3], ['B1r', 'A1', 3], ['B2l', 'A2', 3], ['B2r', 'A2', 3], ['B3l', 'A3', 3], ['B3r', 'A3', 3], ['B4l', 'root', 3], ['B4r', 'root', 3], ['Zl', 'root', 2], ['Zr', 'root', 2]]);
+  const N = 26, L = { Kopf: [13, 26], B1l: [7, 26], B2l: [0, 26], Schl: [0, 17], B3l: [0, 7], B4l: [0, 0], Zl: [5, 0], Schwanz: [13, 0] }, pos = { ...L };
+  for (const [k, p] of Object.entries(L)) if (/l$/.test(k)) pos[k.replace(/l$/, 'r')] = [N - p[0], p[1]];
+  const tips = tipsOf(t, pos), sl = bpSlack(t, tips, { W: N, H: N });
+  assert.ok(sl.max >= 10, `Schlupf ${sl.max}`);
+  const t0 = Date.now(), r = bpPattern(t, tips, { W: N, H: N });
+  assert.ok(!r.ok && r.errors.length === 1 && /im Inneren locker/.test(r.errors[0]), r.errors.join('; '));
+  assert.ok(Date.now() - t0 < 2000, 'Ablehnung soll schnell gehen');
 });
